@@ -182,7 +182,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-17T17:27:02.602Z";
+window.CK_BUILD = "2026-12-17T17:31:58.365Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -619,8 +619,7 @@ window.CK_BUILD = "2026-12-17T17:27:02.602Z";
       '</div>' +
       '<div class="row"><label>From<select id="fFrom">' + opts(L.branches, d.from || (S.user.branch !== 'All' ? S.user.branch : ''), 'From') + '</select></label>' +
       '<label>To<select id="fTo">' + opts(L.branches, d.to, 'To') + '</select></label></div>' +
-      '<label>Remark<textarea id="fRemark" maxlength="500">' + esc(d.remark || '') + '</textarea></label>' +
-      '<p class="muted" style="font-size:12px">Model or colour missing? Ask the admin to add it to the "Lists" tab of the sheet.</p>' +
+      '<label>Remark <span id="fRemTag" class="muted" style="font-weight:400"></span><textarea id="fRemark" maxlength="500">' + esc(d.remark || '') + '</textarea></label>' +
       '<div class="foot"><button class="btn" data-close>Close</button><button class="btn primary" id="fSave">Save</button></div>');
     if (canScan) $('fScan').onchange = function (e) { scanBarcode(e.target.files[0]); };
     // Chassis must be exactly 6 letters/numbers. An old record keeps its chassis as it is if not changed.
@@ -637,11 +636,21 @@ window.CK_BUILD = "2026-12-17T17:27:02.602Z";
       countCh();
     });
     countCh();
+    // Remark is optional, except it is required when From or To is DEALER.
+    var isDealer = function () { return $('fFrom').value === 'DEALER' || $('fTo').value === 'DEALER'; };
+    var markRemark = function () {
+      var need = isDealer();
+      $('fRemTag').textContent = need ? '(required for dealer)' : '(optional)';
+      $('fRemTag').style.color = need ? 'var(--bad)' : '';
+      $('fRemark').placeholder = need ? 'Dealer name, contact person / phone, any instructions' : 'e.g. Customer collecting Saturday, urgent before 12pm';
+    };
+    $('fFrom').addEventListener('change', markRemark); $('fTo').addEventListener('change', markRemark); markRemark();
     $('fSave').onclick = function () {
       var p = { id: d.id, model: $('fModel').value.trim().toUpperCase(), color: $('fColor').value.trim().toUpperCase(), chassis: $('fChassis').value,
                 from: $('fFrom').value, to: $('fTo').value, remark: $('fRemark').value };
       if (!p.model || !p.color || !p.chassis.trim() || !p.from || !p.to) { toast('Fill in model, colour, chassis, from and to.', true); return; }
       if (p.from === p.to) { toast('From and To cannot be the same branch.', true); return; }
+      if (isDealer() && !p.remark.trim()) { toast('Remark is required for dealer deliveries.', true); $('fRemark').focus(); return; }
       var chk = p.chassis.toUpperCase().replace(/\s+/g, '');
       if (!(d.id && chk === origCh) && !/^[A-Z0-9]{6}$/.test(chk)) {
         toast('Chassis/Plate No. must be exactly 6 letters or numbers (you entered ' + chk.length + ').', true);
@@ -1182,7 +1191,7 @@ window.CK_BUILD = "2026-12-17T17:27:02.602Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '16';
+  var APP_VERSION = '17';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
