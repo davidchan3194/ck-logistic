@@ -135,6 +135,7 @@
   .qbar { position: sticky; top: 46px; z-index: 4; display: flex; align-items: center; gap: 10px; padding: 9px 14px;
     background: #fff4e5; color: #7c4a03; border-bottom: 1px solid #f3d9b1; font-size: 13px; }
   .qbar span { flex: 1; }
+  .saving-dot { display: inline-block; background: #fff4e5; color: var(--warn); border-radius: 999px; padding: 0 6px; font-size: 11px; font-weight: 700; }
   .badge.waiting { background: #fff4e5; color: var(--warn); }
   .detail-grid { display: grid; grid-template-columns: 120px 1fr; gap: 6px 10px; font-size: 14px; margin-top: 10px; }
   .detail-grid .k { color: var(--muted); }
@@ -253,7 +254,10 @@
   function isRole() { for (var i = 0; i < arguments.length; i++) if (S.user && S.user.role === arguments[i]) return true; return false; }
 
   /* ---------------- Server calls ---------------- */
+  var READS = ['bootstrap', 'history', 'stats', 'getImage', 'listUsers'];
+  S.writeSeq = 0;
   function call(action, payload, quiet) {
+    if (READS.indexOf(action) < 0) S.writeSeq++;
     if (!quiet) busy(true);
     return new Promise(function (resolve, reject) {
       google.script.run
@@ -320,7 +324,7 @@
       .login(email, pin);
   }
   function logout(expired) {
-    S.token = ''; S.user = null; store.del('ck_token'); store.del('ck_boot'); showLogin();
+    S.token = ''; S.user = null; store.del('ck_token'); store.del('ck_boot'); store.del('ck_stats'); statsMem = null; showLogin();
     if (expired) $('loginErr').textContent = 'Your session ended. Please sign in again.';
   }
 
@@ -361,6 +365,7 @@
   var flushing = false, flushTimer = null;
 
   function rawApi(action, payload) {
+    S.writeSeq++;
     return new Promise(function (res, rej) {
       google.script.run
         .withSuccessHandler(res)
@@ -432,6 +437,7 @@
     $('who').textContent = S.user.name + ' · ' + S.user.role;
     buildTabs();
     go(keepTab && S.tab ? S.tab : tabsFor()[0].id);
+    setTimeout(prefetchStats, 2500);
   }
   /** Redraw the current list with new data without jumping to the top or losing ticked boxes. */
   function rerender(afterChange) {
@@ -449,8 +455,10 @@
   function load(keepTab, quiet) {
     var shown = !!S.user && !$('view').classList.contains('hidden');
     spin(true);
+    var seq = S.writeSeq;
     return call('bootstrap', {}, quiet).then(function (d) {
       spin(false);
+      if (seq !== S.writeSeq) return; // a change was made meanwhile: its own reply carries newer data
       applyBoot(d);
       return refreshQueue().then(function () {
         if (shown && keepTab) rerender(); else showApp(keepTab);
@@ -495,6 +503,7 @@
       '<div class="sub">' + esc(d.chassis) + ' &nbsp;|&nbsp; ' + esc(d.from) + ' &rarr; <b>' + esc(d.to) + '</b></div>' +
       '<div class="sub"><span class="badge ' + esc(d.status) + '">' + esc(d.status) + '</span> ' +
       (late ? '<span class="badge late">waiting ' + waited + ' days</span> ' : '') +
+      (d.saving ? '<span class="badge waiting">Saving…</span> ' : '') +
       'added ' + esc(d.dateAdded) + (d.driver ? ' · driver ' + esc(personName(d.driver)) : '') +
       (d.deliveryDate && d.status === 'Delivered' ? ' · delivered ' + esc(d.deliveredAt || d.deliveryDate) : '') + '</div>' +
       (d.remark ? '<div class="sub">' + esc(d.remark) + '</div>' : '') +
@@ -545,7 +554,7 @@
           var w = daysSince(d.dateAdded);
           h += '<tr data-row="' + esc(d.id) + '"' + (S.selected[d.id] ? ' class="picked"' : '') + '>' +
             (isRole('Admin') ? '<td class="ck"><input type="checkbox" class="sel" data-id="' + esc(d.id) + '"' + (S.selected[d.id] ? ' checked' : '') + '></td>' : '') +
-            '<td class="nowrap">' + esc(shortDate(d.dateAdded)) + (w !== null && w > 2 ? ' <span class="late-dot" title="waiting ' + w + ' days">' + w + 'd</span>' : '') + '</td>' +
+            '<td class="nowrap">' + esc(shortDate(d.dateAdded)) + (w !== null && w > 2 ? ' <span class="late-dot" title="waiting ' + w + ' days">' + w + 'd</span>' : '') + (d.saving ? ' <span class="saving-dot">saving…</span>' : '') + '</td>' +
             '<td class="nowrap mono">' + esc(d.chassis) + '</td><td class="nowrap">' + esc(d.model) + '</td><td class="nowrap">' + esc(d.color) + '</td>' +
             '<td>' + esc(d.from) + '</td><td class="rmk">' + esc(d.remark) + '</td></tr>';
         });
@@ -592,8 +601,38 @@
                 from: $('fFrom').value, to: $('fTo').value, remark: $('fRemark').value };
       if (!p.model || !p.color || !p.chassis.trim() || !p.from || !p.to) { toast('Fill in model, colour, chassis, from and to.', true); return; }
       if (p.from === p.to) { toast('From and To cannot be the same branch.', true); return; }
-      call(d.id ? 'updateDelivery' : 'addDelivery', p).then(function () { closeModal(); toast('Saved'); afterWrite(); });
+      // Same duplicate check as the server, done on the phone so the answer is instant.
+      var ch = p.chassis.toUpperCase().replace(/\s+/g, '');
+      var dup = S.deliveries.filter(function (x) {
+        return x.id !== d.id && String(x.chassis).toUpperCase() === ch && ['Pending', 'Scheduled', 'In Transit'].indexOf(x.status) >= 0;
+      })[0];
+      if (dup) { toast('Chassis ' + ch + ' already has an open delivery (' + dup.from + ' to ' + dup.to + ', ' + dup.status + ').', true); return; }
+      saveInBackground(d, p, ch);
     };
+  }
+  /** Speed: close the form at once and show the request in the list as "Saving…", then save quietly.
+   *  If the server refuses it, the change is undone and the form opens again with what was typed. */
+  function saveInBackground(d, p, ch) {
+    var isNew = !d.id, old = null, tmp;
+    if (isNew) {
+      tmp = { id: 'tmp' + Date.now(), dateAdded: S.today, model: p.model, color: p.color, chassis: ch, from: p.from, to: p.to,
+        salesman: S.user.email, driver: '', status: 'Pending', today: false, deliveryDate: '', remark: p.remark,
+        hasPhoto: false, hasSig: false, location: '', stop: '', tripStartedAt: '', deliveredAt: '', cancelReason: '', saving: true };
+      S.deliveries.push(tmp);
+    } else {
+      old = JSON.parse(JSON.stringify(d));
+      ['model', 'color', 'from', 'to', 'remark'].forEach(function (k) { d[k] = p[k]; });
+      d.chassis = ch; d.saving = true;
+    }
+    closeModal(); rerender(true); toast('Saving…');
+    call(isNew ? 'addDelivery' : 'updateDelivery', p, true).then(function () {
+      toast('Saved'); afterWrite();
+    }, function () {
+      if (isNew) S.deliveries = S.deliveries.filter(function (x) { return x !== tmp; });
+      else Object.keys(old).forEach(function (k) { d[k] = old[k]; });
+      rerender(true);
+      deliveryForm(isNew ? p : Object.assign({}, old, p));
+    });
   }
   function scanBarcode(file) {
     if (!file) return;
@@ -813,12 +852,29 @@
       '<label>To<input id="hTo" type="date" value="' + esc(H.to) + '"></label></div>' +
       '<button class="btn primary block" id="hGo">Search</button><div id="hRes" style="margin-top:12px"></div>';
     $('view').innerHTML = h;
-    if (H.items) drawHistory(); else searchHistory();
+    searchHistory();
   }
+  /* Speed: the phone already holds every delivery of the last 45 days (RECENT_DAYS on the server),
+   * so searches inside that window are answered on the phone at once. Older dates ask the server. */
+  var LOCAL_DAYS = 44;
   function searchHistory() {
     H.q = $('hQ').value.trim(); H.from = $('hFrom').value; H.to = $('hTo').value;
+    if (H.from && H.from >= shiftDate(S.today, -LOCAL_DAYS)) {
+      var q = H.q.toUpperCase();
+      var res = S.deliveries.filter(function (d) {
+        if (d.status !== 'Delivered' && d.status !== 'Cancelled') return false;
+        var day = d.deliveryDate || d.dateAdded;
+        if (day < H.from || (H.to && day > H.to)) return false;
+        return !q || [d.model, d.color, d.chassis, d.from, d.to, d.salesman].join(' ').toUpperCase().indexOf(q) >= 0;
+      }).sort(function (a, b) { return (b.deliveryDate || b.dateAdded).localeCompare(a.deliveryDate || a.dateAdded); });
+      H.items = res.slice(0, 300); H.total = res.length;
+      return drawHistory();
+    }
     call('history', { q: H.q, from: H.from, to: H.to }).then(function (r) { H.items = r.items; H.total = r.total; drawHistory(); });
   }
+  document.addEventListener('input', function (e) {
+    if (e.target && e.target.id === 'hQ' && $('hFrom') && $('hFrom').value >= shiftDate(S.today, -LOCAL_DAYS)) searchHistory();
+  });
   function drawHistory() {
     var h = '<div class="muted" style="margin-bottom:8px">' + H.total + ' found' + (H.total > H.items.length ? ' (showing ' + H.items.length + ')' : '') + '</div>';
     H.items.forEach(function (d) { h += card(d, { actions: '<button class="btn small" data-act="viewh" data-id="' + esc(d.id) + '">Details</button>' }); });
@@ -828,11 +884,44 @@
   function shiftDate(iso, days) { return new Date(Date.parse(iso + 'T00:00:00Z') + days * 864e5).toISOString().slice(0, 10); }
 
   /* ---------------- Stats ---------------- */
+  /* Speed: the last stats seen for each month are kept on the phone and shown at once while fresh
+   * numbers load quietly; admins also get this month's stats fetched in the background when the app opens. */
+  var statsMem = null;
+  function statsStore() {
+    if (!statsMem) { try { statsMem = JSON.parse(store.get('ck_stats') || '{}'); } catch (e) { statsMem = {}; } }
+    return statsMem;
+  }
+  function fetchStats(month) {
+    return call('stats', { month: month }, true).then(function (s) {
+      var m = statsStore(); m[month] = { at: Date.now(), s: s };
+      Object.keys(m).sort(function (a, b) { return m[b].at - m[a].at; }).slice(6).forEach(function (k) { delete m[k]; });
+      store.set('ck_stats', JSON.stringify(m));
+      return s;
+    });
+  }
+  function prefetchStats() {
+    if (!isRole('Admin')) return;
+    var month = S.today.slice(0, 7), c = statsStore()[month];
+    if (c && Date.now() - c.at < 120000) return;
+    fetchStats(month).catch(function () { /* shown on demand */ });
+  }
   function renderStats(month) {
     month = month || S.today.slice(0, 7);
-    $('view').innerHTML = '<div class="toolbar"><label class="grow">Month<input id="stMonth" type="month" value="' + esc(month) + '"></label></div><div id="stRes"></div>';
+    $('view').innerHTML = '<div class="toolbar"><label class="grow">Month<input id="stMonth" type="month" value="' + esc(month) + '"></label>' +
+      '<span id="stNote" class="muted" style="font-size:12px"></span></div><div id="stRes"></div>';
     $('stMonth').onchange = function () { renderStats(this.value); };
-    call('stats', { month: month }).then(function (s) {
+    var c = statsStore()[month];
+    if (c) drawStats(c.s); else $('stRes').innerHTML = '<div class="empty">Loading stats…</div>';
+    if (c && Date.now() - c.at < 60000) return; // fresh enough
+    spin(true); $('stNote').textContent = c ? 'Updating…' : '';
+    fetchStats(month).then(function (s) {
+      spin(false);
+      if (S.tab !== 'stats' || !$('stMonth') || $('stMonth').value !== month) return;
+      $('stNote').textContent = ''; drawStats(s);
+    }, function () { spin(false); if ($('stNote')) $('stNote').textContent = c ? 'Showing saved numbers' : ''; });
+  }
+  function drawStats(s) {
+    (function () {
       var bars = function (arr) {
         var max = Math.max.apply(null, arr.map(function (x) { return x.n; }).concat([1]));
         return '<div class="bars">' + arr.map(function (x) {
@@ -850,7 +939,7 @@
         '<h2>Delivered to branch</h2>' + (s.byTo.length ? bars(s.byTo) : '<div class="empty">None this month.</div>') +
         '<h2>Delivered from branch</h2>' + (s.byFrom.length ? bars(s.byFrom) : '<div class="empty">None this month.</div>') +
         '<h2>Top models</h2>' + (s.byModel.length ? bars(s.byModel) : '<div class="empty">None this month.</div>');
-    });
+    })();
   }
 
   function monthLabel(ym) {
