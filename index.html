@@ -25,6 +25,8 @@
   .brand { font-weight: 700; font-size: 17px; }
   .who { flex: 1; text-align: right; font-size: 13px; opacity: .9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .icon-btn { background: transparent; border: 0; color: inherit; font-size: 22px; padding: 2px 6px; cursor: pointer; }
+  .icon-btn.spin { animation: ckspin 0.9s linear infinite; opacity: .75; }
+  @keyframes ckspin { to { transform: rotate(360deg); } }
 
   main { padding: 12px 12px 90px; max-width: 760px; margin: 0 auto; }
   .login-card { background: var(--card); border-radius: 12px; padding: 22px; margin-top: 40px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
@@ -257,7 +259,7 @@
       google.script.run
         .withSuccessHandler(function (res) {
           busy(false);
-          if (res && res.ok) return resolve(res.data);
+          if (res && res.ok) { if (res.boot) { applyBoot(res.boot); S.bootFresh = true; } return resolve(res.data); }
           if (res && res.auth) { logout(true); }
           var msg = (res && res.error) || 'Something went wrong.';
           toast(msg, true); reject(new Error(msg));
@@ -311,13 +313,14 @@
         if (!res || !res.ok) { $('loginErr').textContent = (res && res.error) || 'Login failed.'; return; }
         S.token = res.data.token; store.set('ck_token', S.token); store.set('ck_email', email);
         $('loginPin').value = '';
-        load();
+        if (res.data.boot) { applyBoot(res.data.boot); showApp(false); refreshQueue().then(function () { if (Object.keys(S.queued).length) flushQueue(); }); }
+        else load();
       })
       .withFailureHandler(function (e) { busy(false); $('loginErr').textContent = 'Connection problem: ' + (e && e.message); })
       .login(email, pin);
   }
   function logout(expired) {
-    S.token = ''; store.del('ck_token'); showLogin();
+    S.token = ''; S.user = null; store.del('ck_token'); store.del('ck_boot'); showLogin();
     if (expired) $('loginErr').textContent = 'Your session ended. Please sign in again.';
   }
 
@@ -387,7 +390,7 @@
       return items.reduce(function (p, it) {
         return p.then(function () {
           return rawApi('deliver', Object.assign({}, it.payload, { queued: true })).then(function (res) {
-            if (res && res.ok) { sent++; return Q.del(it.id); }
+            if (res && res.ok) { sent++; if (res.boot) { applyBoot(res.boot); S.bootFresh = true; } return Q.del(it.id); }
             if (res && res.auth) { var a = new Error('auth'); a.auth = true; throw a; }
             var msg = (res && res.error) || 'Unknown error';
             if (/busy|try again|timed out|service|server/i.test(msg)) { var b = new Error(msg); b.network = true; throw b; }
@@ -402,25 +405,58 @@
       flushing = false;
       return refreshQueue();
     }).then(function () {
-      if (sent) { toast(sent + (sent === 1 ? ' delivery' : ' deliveries') + ' uploaded. Salesman notified.'); load(true); }
+      if (sent) { toast(sent + (sent === 1 ? ' delivery' : ' deliveries') + ' uploaded. Salesman notified.'); if (S.user) afterWrite(); }
     });
   }
   window.addEventListener('online', function () { flushQueue(); });
   document.addEventListener('visibilitychange', function () { if (!document.hidden) flushQueue(); });
 
   /* ---------------- Load & tabs ---------------- */
-  function load(keepTab) {
-    return call('bootstrap').then(function (d) {
-      S.user = d.user; S.lists = d.lists; S.people = d.people; S.deliveries = d.deliveries; S.notes = d.notes; S.today = d.today;
+  /* Speed: the last data received is kept on the phone, so the app opens instantly
+   * and then refreshes quietly in the background (the ↻ icon spins while it does). */
+  function applyBoot(d) {
+    S.user = d.user; S.lists = d.lists; S.people = d.people; S.deliveries = d.deliveries; S.notes = d.notes; S.today = d.today;
+    store.set('ck_boot', JSON.stringify({ at: Date.now(), d: d }));
+  }
+  function cachedBoot() {
+    try {
+      var c = JSON.parse(store.get('ck_boot') || 'null');
+      if (!c || !c.d || !c.d.user || Date.now() - c.at > 3 * 864e5) return null;
+      if (store.get('ck_email') && c.d.user.email !== store.get('ck_email').toLowerCase()) return null;
+      return c.d;
+    } catch (e) { return null; }
+  }
+  function showApp(keepTab) {
+    $('login').classList.add('hidden');
+    ['view', 'tabs', 'topbar'].forEach(function (id) { $(id).classList.remove('hidden'); });
+    $('who').textContent = S.user.name + ' · ' + S.user.role;
+    buildTabs();
+    go(keepTab && S.tab ? S.tab : tabsFor()[0].id);
+  }
+  /** Redraw the current list with new data without jumping to the top or losing ticked boxes. */
+  function rerender(afterChange) {
+    if (!S.tab || !$('modal').classList.contains('hidden')) return;
+    var f = { pending: renderPending, today: renderToday, loading: renderLoading, more: afterChange ? renderMore : null }[S.tab];
+    if (!f) return;
+    var y = window.scrollY; f(); window.scrollTo(0, y);
+  }
+  /** After a change: the reply already carried fresh data, so just redraw; otherwise fetch it. */
+  function afterWrite() {
+    if (S.bootFresh) { S.bootFresh = false; rerender(true); return Promise.resolve(); }
+    return load(true, true);
+  }
+  function spin(on) { $('refreshBtn').classList.toggle('spin', !!on); }
+  function load(keepTab, quiet) {
+    var shown = !!S.user && !$('view').classList.contains('hidden');
+    spin(true);
+    return call('bootstrap', {}, quiet).then(function (d) {
+      spin(false);
+      applyBoot(d);
       return refreshQueue().then(function () {
-        $('login').classList.add('hidden');
-        ['view', 'tabs', 'topbar'].forEach(function (id) { $(id).classList.remove('hidden'); });
-        $('who').textContent = S.user.name + ' · ' + S.user.role;
-        buildTabs();
-        go(keepTab && S.tab ? S.tab : tabsFor()[0].id);
+        if (shown && keepTab) rerender(); else showApp(keepTab);
         if (Object.keys(S.queued).length && !flushing) setTimeout(flushQueue, 500);
       });
-    });
+    }, function (e) { spin(false); throw e; });
   }
   function tabsFor() {
     var all = {
@@ -556,7 +592,7 @@
                 from: $('fFrom').value, to: $('fTo').value, remark: $('fRemark').value };
       if (!p.model || !p.color || !p.chassis.trim() || !p.from || !p.to) { toast('Fill in model, colour, chassis, from and to.', true); return; }
       if (p.from === p.to) { toast('From and To cannot be the same branch.', true); return; }
-      call(d.id ? 'updateDelivery' : 'addDelivery', p).then(function () { closeModal(); toast('Saved'); load(true); });
+      call(d.id ? 'updateDelivery' : 'addDelivery', p).then(function () { closeModal(); toast('Saved'); afterWrite(); });
     };
   }
   function scanBarcode(file) {
@@ -579,7 +615,7 @@
     $('cGo').onclick = function () {
       var r = $('cReason').value.trim();
       if (!r) { toast('Give a reason.', true); return; }
-      call('cancelDelivery', { id: d.id, reason: r }).then(function () { closeModal(); toast('Cancelled'); load(true); });
+      call('cancelDelivery', { id: d.id, reason: r }).then(function () { closeModal(); toast('Cancelled'); afterWrite(); });
     };
   }
 
@@ -608,7 +644,7 @@
         var v = i.value.trim(); if (v && !/^\d{1,3}$/.test(v)) bad = true; stops[i.getAttribute('data-id')] = v;
       });
       if (bad) { toast('Stop numbers must be whole numbers.', true); return; }
-      call('scheduleToday', { ids: ids, driver: driver, stops: stops }).then(function () { closeModal(); toast('Added to today'); load(true); });
+      call('scheduleToday', { ids: ids, driver: driver, stops: stops }).then(function () { closeModal(); toast('Added to today'); afterWrite(); });
     };
   }
 
@@ -939,19 +975,19 @@
     if (t.id === 'uAdd') return userForm(null);
     if (t.id === 'nAdd') {
       var txt = $('nText').value.trim(); if (!txt) return;
-      return call('addNote', { text: txt }).then(function () { load(true); });
+      return call('addNote', { text: txt }).then(function () { afterWrite(); });
     }
     if (t.id === 'tripBtn') {
       var ids = todayList().filter(function (d) { return d.status === 'Scheduled'; }).map(function (d) { return d.id; });
       if (!window.confirm('Start trip with ' + ids.length + ' bikes on the lorry?')) return;
-      return call('startTrip', { ids: ids }).then(function () { toast('Trip started'); load(true); });
+      return call('startTrip', { ids: ids }).then(function () { toast('Trip started'); afterWrite(); });
     }
     var chip = t.closest('[data-f]'); if (chip) { S.pendingFilter = chip.getAttribute('data-f'); return renderPending(); }
     var pv = t.closest('[data-pv]'); if (pv) { S.pendingView = pv.getAttribute('data-pv'); store.set('ck_pv', S.pendingView); return renderPending(); }
     var tr = t.closest('tr[data-row]');
     if (tr && !t.closest('td.ck')) { var pd = byId(tr.getAttribute('data-row')); if (pd) return viewDelivery(pd, pendingActions(pd)); }
     var note = t.closest('[data-note]');
-    if (note) return call('setNoteStatus', { id: note.getAttribute('data-note'), status: note.getAttribute('data-status') }).then(function () { load(true); });
+    if (note) return call('setNoteStatus', { id: note.getAttribute('data-note'), status: note.getAttribute('data-status') }).then(function () { afterWrite(); });
     var ub = t.closest('[data-user]');
     if (ub) { var em = ub.getAttribute('data-user'); return userForm((S._users || []).filter(function (u) { return u.email === em; })[0]); }
     var pb = t.closest('[data-pin]'); if (pb) return pinForm(pb.getAttribute('data-pin'));
@@ -966,7 +1002,7 @@
       if (a === 'view' || a === 'viewh') return viewDelivery(d);
       if (a === 'unschedule') {
         if (!window.confirm('Move ' + d.chassis + ' back to Pending?')) return;
-        return call('unschedule', { ids: [id] }).then(function () { toast('Moved back to Pending'); load(true); });
+        return call('unschedule', { ids: [id] }).then(function () { toast('Moved back to Pending'); afterWrite(); });
       }
     }
   });
@@ -994,6 +1030,15 @@
   S.token = store.get('ck_token'); S.pendingView = store.get('ck_pv') || 'table';
   refreshQueue();
   function start() {
+    var c = cachedBoot();
+    if (c) {
+      // Open instantly with the data from last time, then refresh quietly.
+      applyBoot(c); showApp(false);
+      refreshQueue();
+      return load(true, true).catch(function (e) {
+        if (S.token) toast('No connection — showing the last saved data.', true);
+      });
+    }
     return load().catch(function () {
       if (!S.token) return; // signed out (session ended): login screen already shown
       showLogin();
