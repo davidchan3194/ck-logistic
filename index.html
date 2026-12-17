@@ -182,7 +182,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-17T15:59:22.068Z";
+window.CK_BUILD = "2026-12-17T16:17:18.694Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -612,7 +612,7 @@ window.CK_BUILD = "2026-12-17T15:59:22.068Z";
     openModal('<h3>' + (d.id ? 'Edit delivery' : 'New delivery') + '</h3>' +
       '<label>Motor model<select id="fModel">' + opts(L.models, d.model, 'Choose model') + '</select></label>' +
       '<label>Colour<select id="fColor">' + opts(L.colors, d.color, 'Choose colour') + '</select></label>' +
-      '<label for="fChassis">Chassis / plate no.</label><div class="row"><input id="fChassis" value="' + esc(d.chassis || '') + '" autocapitalize="characters">' +
+      '<label for="fChassis">Chassis / plate no. <span class="muted" id="fChCount" style="float:right;font-weight:400"></span></label><div class="row"><input id="fChassis" value="' + esc(d.chassis || '') + '" autocapitalize="characters" maxlength="' + (d.id ? 20 : 6) + '" placeholder="6 letters or numbers">' +
       (canScan ? '<label class="btn" style="flex:0 0 auto;margin:4px 0 0;color:inherit">Scan<input id="fScan" type="file" accept="image/*" capture="environment" class="hidden"></label>' : '') +
       '</div>' +
       '<div class="row"><label>From<select id="fFrom">' + opts(L.branches, d.from || (S.user.branch !== 'All' ? S.user.branch : ''), 'From') + '</select></label>' +
@@ -621,11 +621,30 @@ window.CK_BUILD = "2026-12-17T15:59:22.068Z";
       '<p class="muted" style="font-size:12px">Model or colour missing? Ask the admin to add it to the "Lists" tab of the sheet.</p>' +
       '<div class="foot"><button class="btn" data-close>Close</button><button class="btn primary" id="fSave">Save</button></div>');
     if (canScan) $('fScan').onchange = function (e) { scanBarcode(e.target.files[0]); };
+    // Chassis must be exactly 6 letters/numbers. An old record keeps its chassis as it is if not changed.
+    var origCh = String(d.chassis || '').toUpperCase().replace(/\s+/g, '');
+    var countCh = function () {
+      var v = $('fChassis').value.toUpperCase().replace(/\s+/g, '');
+      var ok = /^[A-Z0-9]{6}$/.test(v) || (d.id && v === origCh);
+      $('fChCount').textContent = v.length + ' / 6';
+      $('fChCount').style.color = ok ? 'var(--ok)' : (v.length ? 'var(--bad)' : '');
+    };
+    $('fChassis').addEventListener('input', function () {
+      var el = $('fChassis'), clean = el.value.toUpperCase().replace(/\s+/g, '');
+      if (clean !== el.value) el.value = clean; // no spaces, capitals only
+      countCh();
+    });
+    countCh();
     $('fSave').onclick = function () {
       var p = { id: d.id, model: $('fModel').value, color: $('fColor').value, chassis: $('fChassis').value,
                 from: $('fFrom').value, to: $('fTo').value, remark: $('fRemark').value };
       if (!p.model || !p.color || !p.chassis.trim() || !p.from || !p.to) { toast('Fill in model, colour, chassis, from and to.', true); return; }
       if (p.from === p.to) { toast('From and To cannot be the same branch.', true); return; }
+      var chk = p.chassis.toUpperCase().replace(/\s+/g, '');
+      if (!(d.id && chk === origCh) && !/^[A-Z0-9]{6}$/.test(chk)) {
+        toast('Chassis/Plate No. must be exactly 6 letters or numbers (you entered ' + chk.length + ').', true);
+        $('fChassis').focus(); return;
+      }
       // Same duplicate check as the server, done on the phone so the answer is instant.
       var ch = p.chassis.toUpperCase().replace(/\s+/g, '');
       var dup = S.deliveries.filter(function (x) {
@@ -1161,7 +1180,7 @@ window.CK_BUILD = "2026-12-17T15:59:22.068Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '14';
+  var APP_VERSION = '15';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
