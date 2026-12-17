@@ -78,6 +78,24 @@
   .grp.tbc { background: #fff4e5; color: var(--warn); border-radius: 10px; padding: 6px 10px; }
   .grp.tbc .gcount { background: var(--warn); }
   h2.tbc-h { color: var(--warn); }
+  /* branch / dealer picker */
+  .pp-q.bad { border-color: var(--bad); }
+  .pp-list { border: 1px solid var(--line); border-radius: 10px; margin-top: 4px; max-height: 300px; overflow-y: auto; background: #fff; padding: 4px 6px 6px; }
+  .pp-h { font-size: 12px; color: var(--muted); margin: 8px 4px 4px; font-weight: 600; }
+  .pp-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .pp-chips .chip { font: inherit; font-size: 13px; color: var(--ink); }
+  .pp-chips .chip.on { color: #fff; }
+  .pp-chips .chip.tbc { border-color: var(--warn); color: var(--warn); }
+  .pp-item { padding: 9px 8px; border-radius: 8px; cursor: pointer; border-bottom: 1px solid #f1f2f4; }
+  .pp-item:hover, .pp-item.on { background: #eef2ff; }
+  .pp-item small { display: block; color: var(--muted); font-size: 12px; }
+  .pp-new { color: var(--blue); font-weight: 600; border-bottom: 0; }
+  .pp-none { padding: 8px; color: var(--muted); font-size: 13px; }
+  .pp-add { border: 1px solid var(--line); border-radius: 10px; padding: 10px; margin-top: 6px; background: #fafbfc; }
+  .pp-foot { display: flex; gap: 8px; margin-top: 10px; }
+  .pp-foot .btn { flex: 1; }
+  .dealer-info a { color: var(--blue); }
+  .dtag { font-size: 11px; font-weight: 600; color: #6d28d9; background: #ede9fe; border-radius: 6px; padding: 1px 6px; }
   .stop { min-width: 34px; height: 34px; border-radius: 50%; background: var(--ink); color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 700; }
   .empty { text-align: center; color: var(--muted); padding: 30px 10px; }
 
@@ -187,7 +205,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-17T18:32:10.682Z";
+window.CK_BUILD = "2026-12-17T18:43:47.376Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -538,6 +556,7 @@ window.CK_BUILD = "2026-12-17T18:32:10.682Z";
       (d.saving ? '<span class="badge waiting">Saving…</span> ' : '') +
       'added ' + esc(d.dateAdded) + (d.driver ? ' · driver ' + esc(personName(d.driver)) : '') +
       (d.deliveryDate && d.status === 'Delivered' ? ' · delivered ' + esc(d.deliveredAt || d.deliveryDate) : '') + '</div>' +
+      (d.status !== 'Delivered' && d.status !== 'Cancelled' ? dealerLine(d.from, 'Collect at') + dealerLine(d.to, 'Deliver to') : '') +
       (d.remark ? '<div class="sub">' + esc(d.remark) + '</div>' : '') +
       (d.cancelReason ? '<div class="sub">Cancelled: ' + esc(d.cancelReason) + '</div>' : '');
     if (o.actions) h += '<div class="actions">' + o.actions + '</div>';
@@ -565,10 +584,13 @@ window.CK_BUILD = "2026-12-17T18:32:10.682Z";
   function renderPending() {
     var list = S.deliveries.filter(function (d) { return d.status === 'Pending'; });
     if (S.mineOnly) list = list.filter(function (d) { return d.salesman === S.user.email; });
-    var branches = {};
-    list.forEach(function (d) { branches[d.to] = (branches[d.to] || 0) + 1; });
-    var shown = S.pendingFilter === 'ALL' ? list : list.filter(function (d) { return d.to === S.pendingFilter; });
-    var tbcFirst = function (x) { return (x === 'TBC' ? '0' : '1') + x; };
+    // Groups: TBC first, then our branches, then dealers. All dealers share one filter chip (there can be many).
+    var isDl = function (x) { return x === 'DEALER' || !!dealerOf(x); };
+    var branches = {}, nDl = 0;
+    list.forEach(function (d) { if (isDl(d.to)) nDl++; else branches[d.to] = (branches[d.to] || 0) + 1; });
+    if (S.pendingFilter !== 'ALL' && S.pendingFilter !== '_DL' && !branches[S.pendingFilter]) S.pendingFilter = 'ALL';
+    var shown = S.pendingFilter === 'ALL' ? list : list.filter(function (d) { return S.pendingFilter === '_DL' ? isDl(d.to) : d.to === S.pendingFilter; });
+    var tbcFirst = function (x) { return (x === 'TBC' ? '0' : isDl(x) ? '2' : '1') + x; };
     shown.sort(function (a, b) { return tbcFirst(a.to).localeCompare(tbcFirst(b.to)) || a.dateAdded.localeCompare(b.dateAdded); });
 
     var h = '<div class="toolbar"><div class="grow"><b>' + list.length + '</b> waiting for delivery</div>';
@@ -578,7 +600,7 @@ window.CK_BUILD = "2026-12-17T18:32:10.682Z";
     h += '<div class="chips"><span class="chip ' + (S.pendingFilter === 'ALL' ? 'on' : '') + '" data-f="ALL">All (' + list.length + ')</span>' +
       Object.keys(branches).sort(function (a, b) { return tbcFirst(a).localeCompare(tbcFirst(b)); }).map(function (b) {
         return '<span class="chip ' + (S.pendingFilter === b ? 'on' : '') + '" data-f="' + esc(b) + '">' + esc(b) + ' (' + branches[b] + ')</span>';
-      }).join('') + '</div>';
+      }).join('') + (nDl ? '<span class="chip ' + (S.pendingFilter === '_DL' ? 'on' : '') + '" data-f="_DL">Dealers (' + nDl + ')</span>' : '') + '</div>';
 
     h += '<div class="chips"><span class="chip ' + (S.pendingView !== 'cards' ? 'on' : '') + '" data-pv="table">&#x2630; Table</span>' +
       '<span class="chip ' + (S.pendingView === 'cards' ? 'on' : '') + '" data-pv="cards">&#x25A6; Cards</span></div>';
@@ -588,7 +610,7 @@ window.CK_BUILD = "2026-12-17T18:32:10.682Z";
     if (S.pendingView === 'cards') {
       groups.forEach(function (g) {
         h += g === 'TBC' ? '<h2 class="tbc-h">To TBC – needs destination <span class="count">(' + byTo[g].length + ')</span></h2>'
-          : '<h2>To ' + esc(g) + ' <span class="count">(' + byTo[g].length + ')</span></h2>';
+          : '<h2>To ' + esc(g) + (isDl(g) ? ' <span class="dtag">dealer</span>' : '') + ' <span class="count">(' + byTo[g].length + ')</span></h2>';
         byTo[g].forEach(function (d) { h += card(d, { check: isRole('Admin'), actions: pendingActions(d) }); });
       });
     } else {
@@ -596,9 +618,9 @@ window.CK_BUILD = "2026-12-17T18:32:10.682Z";
         var items = byTo[g], all = items.every(function (d) { return S.selected[d.id]; });
         h += '<div class="grp' + (g === 'TBC' ? ' tbc' : '') + '">' +
           (isRole('Admin') ? '<input type="checkbox" class="selgrp" data-to="' + esc(g) + '"' + (all ? ' checked' : '') + ' aria-label="Select all to ' + esc(g) + '">' : '') +
-          (g === 'TBC' ? '<span>To <b>TBC</b> – needs destination</span>' : '<span>To <b>' + esc(g) + '</b></span>') + '<span class="gcount">' + items.length + '</span></div>' +
+          (g === 'TBC' ? '<span>To <b>TBC</b> – needs destination</span>' : '<span>To <b>' + esc(g) + '</b>' + (isDl(g) ? ' <span class="dtag">dealer</span>' : '') + '</span>') + '<span class="gcount">' + items.length + '</span></div>' +
           '<div class="tscroll"><table class="ptable fixed"><colgroup>' + (isRole('Admin') ? '<col style="width:34px">' : '') +
-          '<col style="width:70px"><col style="width:104px"><col style="width:92px"><col style="width:78px"><col style="width:52px"><col></colgroup><thead><tr>' + (isRole('Admin') ? '<th></th>' : '') +
+          '<col style="width:70px"><col style="width:104px"><col style="width:92px"><col style="width:78px"><col style="width:96px"><col></colgroup><thead><tr>' + (isRole('Admin') ? '<th></th>' : '') +
           '<th>Date</th><th>Chassis/Plate</th><th>Model</th><th>Colour</th><th>From</th><th>Remark</th></tr></thead><tbody>';
         items.forEach(function (d) {
           var w = daysSince(d.dateAdded);
@@ -643,11 +665,13 @@ window.CK_BUILD = "2026-12-17T18:32:10.682Z";
       '<label for="fChassis">Chassis / plate no. <span class="muted" id="fChCount" style="float:right;font-weight:400"></span></label><div class="row"><input id="fChassis" value="' + esc(d.chassis || '') + '" autocapitalize="characters" maxlength="' + (d.id ? 20 : 6) + '" placeholder="6 letters or numbers">' +
       (canScan ? '<label class="btn" style="flex:0 0 auto;margin:4px 0 0;color:inherit">Scan<input id="fScan" type="file" accept="image/*" capture="environment" class="hidden"></label>' : '') +
       '</div>' +
-      '<div class="row"><label>From<select id="fFrom">' + opts(L.branches.filter(function (b) { return b !== 'TBC'; }), d.from || (S.user.branch !== 'All' ? S.user.branch : ''), 'From') + '</select></label>' +
-      '<label>To<select id="fTo">' + opts(L.branches.map(function (b) { return b === 'TBC' ? { value: 'TBC', label: 'TBC (not sure yet)' } : b; }), d.to, 'To') + '</select></label></div>' +
+      placeField('fFrom', 'From', d.from || (S.user.branch !== 'All' ? S.user.branch : ''), 'from') +
+      placeField('fTo', 'To', d.to || '', 'to') +
       '<label>Remark <span id="fRemTag" class="muted" style="font-weight:400"></span><textarea id="fRemark" maxlength="500">' + esc(d.remark || '') + '</textarea></label>' +
       '<div class="foot"><button class="btn" data-close>Close</button><button class="btn primary" id="fSave">Save</button></div>');
     if (canScan) $('fScan').onchange = function (e) { scanBarcode(e.target.files[0]); };
+    wirePlace('fFrom', 'from', function () { return $('fTo').value; });
+    wirePlace('fTo', 'to', function () { return $('fFrom').value; });
     // Chassis must be exactly 6 letters/numbers. An old record keeps its chassis as it is if not changed.
     var origCh = String(d.chassis || '').toUpperCase().replace(/\s+/g, '');
     var countCh = function () {
@@ -674,8 +698,10 @@ window.CK_BUILD = "2026-12-17T18:32:10.682Z";
     $('fSave').onclick = function () {
       var p = { id: d.id, model: $('fModel').value.trim().toUpperCase(), color: $('fColor').value.trim().toUpperCase(), chassis: $('fChassis').value,
                 from: $('fFrom').value, to: $('fTo').value, remark: $('fRemark').value };
-      if (!p.model || !p.color || !p.chassis.trim() || !p.from || !p.to) { toast('Fill in model, colour, chassis, from and to.', true); return; }
-      if (p.from === p.to) { toast('From and To cannot be the same branch.', true); return; }
+      if (!p.from) { toast('Choose From from the list (a branch or a dealer).', true); $('fFromQ').focus(); return; }
+      if (!p.to) { toast('Choose To from the list (a branch, a dealer or TBC).', true); $('fToQ').focus(); return; }
+      if (!p.model || !p.color || !p.chassis.trim()) { toast('Fill in model, colour and chassis.', true); return; }
+      if (p.from === p.to) { toast('From and To cannot be the same place.', true); return; }
       if (isDealer() && !p.remark.trim()) { toast('Remark is required for dealer deliveries.', true); $('fRemark').focus(); return; }
       var chk = p.chassis.toUpperCase().replace(/\s+/g, '');
       if (!(d.id && chk === origCh) && !/^[A-Z0-9]{6}$/.test(chk)) {
@@ -838,17 +864,133 @@ window.CK_BUILD = "2026-12-17T18:32:10.682Z";
     $('view').innerHTML = h;
   }
 
+  /* ---- Place picker: our branches as buttons, plus a searchable dealer list (there can be hundreds).
+   *  One dealer can have several locations; each location is its own entry, e.g. "TENAGA (BANGI)". ---- */
+  function dealerOf(label) {
+    var ds = (S.lists && S.lists.dealers) || [];
+    for (var i = 0; i < ds.length; i++) if (ds[i].label === label) return ds[i];
+    return null;
+  }
+  function placeName(v) { return v === 'TBC' ? 'TBC (not sure yet)' : v; }
+  function placeField(id, label, value, side) {
+    return '<label for="' + id + 'Q">' + label + '</label><div class="pp">' +
+      '<input type="hidden" id="' + id + '" value="' + esc(value || '') + '">' +
+      '<input id="' + id + 'Q" class="pp-q" autocomplete="off" autocapitalize="characters" placeholder="' +
+      (side === 'to' ? 'Tap: branch, dealer or TBC' : 'Tap: branch or dealer') + '" value="' + esc(value ? placeName(value) : '') + '">' +
+      '<div class="pp-list hidden" id="' + id + 'L"></div><div id="' + id + 'A"></div></div>';
+  }
+  function wirePlace(id, side, exclude) {
+    var q = $(id + 'Q'), hid = $(id), list = $(id + 'L'), add = $(id + 'A');
+    var changed = function () { hid.dispatchEvent(new Event('change')); };
+    var set = function (v) {
+      hid.value = v; q.value = v ? placeName(v) : ''; q.classList.remove('bad');
+      list.classList.add('hidden'); add.innerHTML = ''; changed();
+    };
+    var words = function (t) { return t.split(/\s+/).filter(Boolean); };
+    var draw = function (all) {
+      var t = all ? '' : q.value.trim().toUpperCase(), ex = exclude ? exclude() : '';
+      var br = (S.lists.branches || []).filter(function (b) {
+        if (b === ex) return false;
+        if (b === 'TBC' && side !== 'to') return false;
+        if (b === 'DEALER' && hid.value !== 'DEALER') return false; // old catch-all, kept only for old jobs
+        return !t || placeName(b).toUpperCase().indexOf(t) >= 0;
+      });
+      var ds = ((S.lists.dealers) || []).filter(function (x) {
+        if (x.label === ex) return false;
+        var hay = (x.label + ' ' + x.address + ' ' + x.contact).toUpperCase();
+        return words(t).every(function (w) { return hay.indexOf(w) >= 0; });
+      });
+      var h = '';
+      if (br.length) h += '<div class="pp-h">Our branches</div><div class="pp-chips">' + br.map(function (b) {
+        return '<button type="button" class="chip' + (b === 'TBC' ? ' tbc' : '') + (b === hid.value ? ' on' : '') + '" data-v="' + esc(b) + '">' + esc(placeName(b)) + '</button>';
+      }).join('') + '</div>';
+      h += '<div class="pp-h">Dealers' + (ds.length > 40 ? ' – first 40 of ' + ds.length + ', type to narrow' : ' (' + ds.length + ')') + '</div>';
+      h += ds.slice(0, 40).map(function (x) {
+        return '<div class="pp-item' + (x.label === hid.value ? ' on' : '') + '" data-v="' + esc(x.label) + '"><b>' + esc(x.label) + '</b>' +
+          (x.address ? '<small>' + esc(x.address) + '</small>' : '') + '</div>';
+      }).join('');
+      if (!ds.length) h += '<div class="pp-none">' + (t ? 'No dealer matches "' + esc(t) + '".' : 'No dealers yet.') + '</div>';
+      if (isRole('Admin', 'Salesman')) h += '<div class="pp-item pp-new" data-new="1">+ Add new dealer' + (t && !br.length ? ' "' + esc(t) + '"' : '') + '</div>';
+      list.innerHTML = h; list.classList.remove('hidden');
+    };
+    var exact = function () {
+      var t = q.value.trim().toUpperCase(); if (!t) return '';
+      var ex = exclude ? exclude() : '';
+      var br = (S.lists.branches || []).filter(function (b) { return (b === t || placeName(b).toUpperCase() === t) && (b !== 'TBC' || side === 'to'); })[0];
+      if (br && br !== ex) return br;
+      var dl = dealerOf(t); return dl && dl.label !== ex ? dl.label : '';
+    };
+    q.addEventListener('focus', function () { if (!add.innerHTML) { draw(!!hid.value); q.select(); } });
+    q.addEventListener('input', function () { if (hid.value) { hid.value = ''; changed(); } add.innerHTML = ''; draw(false); });
+    q.addEventListener('blur', function () {
+      setTimeout(function () {
+        if (document.activeElement === q || add.innerHTML) return;
+        list.classList.add('hidden');
+        if (!hid.value) { var m = exact(); if (m) set(m); else q.classList.toggle('bad', !!q.value.trim()); }
+      }, 150);
+    });
+    list.addEventListener('mousedown', function (e) { e.preventDefault(); }); // keep the keyboard open while tapping a choice
+    list.addEventListener('click', function (e) {
+      var it = e.target.closest('[data-v],[data-new]'); if (!it) return;
+      if (it.getAttribute('data-new')) return addForm(q.value.trim().toUpperCase());
+      set(it.getAttribute('data-v')); q.blur();
+    });
+    var addForm = function (typed) {
+      list.classList.add('hidden');
+      // "TENAGA KAJANG" for a known dealer TENAGA: dealer TENAGA, location KAJANG
+      var names = {}; ((S.lists.dealers) || []).forEach(function (x) { names[x.dealer] = 1; });
+      var nm = typed, loc = '';
+      Object.keys(names).sort(function (a, b) { return b.length - a.length; }).some(function (n) {
+        if (typed.indexOf(n + ' ') === 0) { nm = n; loc = typed.slice(n.length + 1).replace(/[()]/g, '').trim(); return true; }
+        return false;
+      });
+      add.innerHTML = '<div class="pp-add"><b>New dealer location</b>' +
+        '<div class="muted" style="font-size:12px">Same dealer at another place? Use the same dealer name with a different area.</div>' +
+        '<div class="row"><label>Dealer name<input id="' + id + 'N" list="' + id + 'DN" maxlength="40" autocapitalize="characters" value="' + esc(nm) + '"></label>' +
+        '<label>Area / branch <span class="muted">(if more than one)</span><input id="' + id + 'Lo" maxlength="30" autocapitalize="characters" placeholder="e.g. BANGI" value="' + esc(loc) + '"></label></div>' +
+        '<datalist id="' + id + 'DN">' + Object.keys(names).sort().map(function (n) { return '<option value="' + esc(n) + '">'; }).join('') + '</datalist>' +
+        '<label>Address <span class="muted">(optional, for the driver)</span><input id="' + id + 'Ad" maxlength="200"></label>' +
+        '<div class="row"><label>Phone <span class="muted">(optional)</span><input id="' + id + 'Ph" inputmode="tel" maxlength="40"></label>' +
+        '<label>Contact person <span class="muted">(optional)</span><input id="' + id + 'Co" maxlength="60"></label></div>' +
+        '<div class="pp-foot"><button type="button" class="btn" id="' + id + 'X">Back</button><button type="button" class="btn primary" id="' + id + 'G">Add dealer</button></div></div>';
+      $(id + 'N').focus();
+      $(id + 'X').onclick = function () { add.innerHTML = ''; q.focus(); };
+      $(id + 'G').onclick = function () {
+        var p = { dealer: $(id + 'N').value.trim().toUpperCase(), location: $(id + 'Lo').value.trim().toUpperCase(),
+          address: $(id + 'Ad').value.trim(), phone: $(id + 'Ph').value.trim(), contact: $(id + 'Co').value.trim() };
+        if (!p.dealer) { toast('Type the dealer name.', true); return; }
+        if (/[()]/.test(p.dealer + p.location)) { toast('Leave out brackets: put the area in the Area box.', true); return; }
+        $(id + 'G').disabled = true;
+        call('addDealer', p).then(function (r) {
+          if (!dealerOf(r.dealer.label)) {
+            S.lists.dealers = (S.lists.dealers || []).concat([r.dealer]).sort(function (a, b) { return a.label.localeCompare(b.label); });
+          }
+          set(r.dealer.label);
+          toast(r.existed ? r.dealer.label + ' was already in the list, chosen.' : 'Dealer added: ' + r.dealer.label);
+        }, function () { var g = $(id + 'G'); if (g) g.disabled = false; });
+      };
+    };
+  }
+  /** Address / phone line for a dealer on a card, so the driver knows where to go. */
+  function dealerLine(label, dir) {
+    var x = dealerOf(label);
+    if (!x || !(x.address || x.phone || x.contact)) return '';
+    return '<div class="sub dealer-info">' + dir + ' <b>' + esc(x.label) + '</b>' +
+      (x.address ? ': <a href="https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(x.address) + '" target="_blank" rel="noopener">' + esc(x.address) + '</a>' : '') +
+      (x.phone ? ' · <a href="tel:' + esc(x.phone.replace(/[^0-9+]/g, '')) + '">' + esc(x.phone) + '</a>' : '') +
+      (x.contact ? ' · ' + esc(x.contact) : '') + '</div>';
+  }
   function mayChooseDest(d) {
     return isRole('Admin') || d.salesman === S.user.email || (isRole('Driver') && d.driver === S.user.email);
   }
   function destForm(d) {
-    var choices = (S.lists.branches || []).filter(function (b) { return b !== 'TBC' && b !== d.from; });
     openModal('<h3>Set destination</h3><p>' + esc(d.model + ' ' + d.color + ' · ' + d.chassis + ' · from ' + d.from) + '</p>' +
-      '<label>Where does this bike go?<select id="dTo">' + opts(choices, d.to === 'TBC' ? '' : d.to, 'Choose branch') + '</select></label>' +
+      placeField('dTo', 'Where does this bike go?', d.to === 'TBC' ? '' : d.to, 'dest') +
       '<div class="foot"><button class="btn" data-close>Back</button><button class="btn primary" id="dGo">Save</button></div>');
+    wirePlace('dTo', 'dest', function () { return d.from; });
     $('dGo').onclick = function () {
       var to = $('dTo').value;
-      if (!to) { toast('Choose where it goes.', true); return; }
+      if (!to) { toast('Choose where it goes: a branch or a dealer.', true); return; }
       closeModal();
       call('setDestination', { id: d.id, to: to }).then(function () { toast('Destination set: ' + to); afterWrite(); });
     };
@@ -1272,7 +1414,7 @@ window.CK_BUILD = "2026-12-17T18:32:10.682Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '19';
+  var APP_VERSION = '20';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
