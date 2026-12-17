@@ -179,13 +179,17 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-17T15:31:37.069Z";
+window.CK_BUILD = "2026-12-17T15:45:03.240Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
   function send(fn, args) {
     if (LOCAL[fn]) return Promise.resolve(LOCAL[fn]);
+    // Give up after 60 s so a reply lost on a weak signal is reported (and checked) instead of hanging.
+    var ctl = window.AbortController ? new AbortController() : null;
+    var timer = ctl ? setTimeout(function () { ctl.abort(); }, 60000) : null;
     return fetch(ENDPOINT, {
+      signal: ctl ? ctl.signal : undefined,
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify({ fn: fn, args: args }),
@@ -195,6 +199,9 @@ window.CK_BUILD = "2026-12-17T15:31:37.069Z";
     }).then(function (r) {
       if (!r.ok) throw new Error('Server replied ' + r.status);
       return r.json();
+    }).then(function (j) { clearTimeout(timer); return j; }, function (e) {
+      clearTimeout(timer);
+      throw new Error(e && e.name === 'AbortError' ? 'No reply from the server (timed out)' : (e && e.message) || 'Network error');
     });
   }
   function runner(ok, fail) {
@@ -258,22 +265,29 @@ window.CK_BUILD = "2026-12-17T15:31:37.069Z";
   /* ---------------- Server calls ---------------- */
   var READS = ['bootstrap', 'history', 'stats', 'getImage', 'listUsers'];
   S.writeSeq = 0;
+  S.inflight = 0; S.lastWriteDone = 0;
   function call(action, payload, quiet) {
-    if (READS.indexOf(action) < 0) S.writeSeq++;
+    var isWrite = READS.indexOf(action) < 0;
+    if (isWrite) { S.writeSeq++; S.inflight++; }
+    var done = function () { if (isWrite) { S.inflight = Math.max(0, S.inflight - 1); S.lastWriteDone = Date.now(); } };
     if (!quiet) busy(true);
     return new Promise(function (resolve, reject) {
       google.script.run
         .withSuccessHandler(function (res) {
-          busy(false);
+          busy(false); done();
           if (res && res.ok) { if (res.boot) { applyBoot(res.boot); S.bootFresh = true; } return resolve(res.data); }
           if (res && res.auth) { logout(true); }
           var msg = (res && res.error) || 'Something went wrong.';
-          toast(msg, true); reject(new Error(msg));
+          var e = new Error(msg); e.server = true; // the server answered and refused
+          toast(msg, true); reject(e);
         })
         .withFailureHandler(function (err) {
-          busy(false);
-          var msg = 'Connection problem: ' + (err && err.message ? err.message : err);
-          toast(msg, true); reject(err);
+          busy(false); done();
+          // No answer (signal dropped, page paused in the background...). The server may still have done it.
+          var e = err instanceof Error ? err : new Error(String(err && err.message || err));
+          e.network = true;
+          if (!quiet) toast('Connection problem: ' + e.message, true);
+          reject(e);
         })
         .api(S.token, action, payload || {});
     });
@@ -458,10 +472,12 @@ window.CK_BUILD = "2026-12-17T15:31:37.069Z";
   function load(keepTab, quiet) {
     var shown = !!S.user && !$('view').classList.contains('hidden');
     spin(true);
-    var seq = S.writeSeq;
+    var seq = S.writeSeq, started = Date.now();
     return call('bootstrap', {}, quiet).then(function (d) {
       spin(false);
-      if (seq !== S.writeSeq) return; // a change was made meanwhile: its own reply carries newer data
+      // This list may have been read before a change made meanwhile reached the sheet: never let it
+      // replace newer data (the change's own reply carries the up-to-date list).
+      if (seq !== S.writeSeq || S.inflight > 0 || S.lastWriteDone > started) return;
       applyBoot(d);
       return refreshQueue().then(function () {
         if (shown && keepTab) rerender(); else showApp(keepTab);
@@ -628,13 +644,29 @@ window.CK_BUILD = "2026-12-17T15:31:37.069Z";
       d.chassis = ch; d.saving = true;
     }
     closeModal(); rerender(true); toast('Saving…');
-    call(isNew ? 'addDelivery' : 'updateDelivery', p, true).then(function () {
-      toast('Saved'); afterWrite();
-    }, function () {
+    var undo = function () {
       if (isNew) S.deliveries = S.deliveries.filter(function (x) { return x !== tmp; });
       else Object.keys(old).forEach(function (k) { d[k] = old[k]; });
       rerender(true);
-      deliveryForm(isNew ? p : Object.assign({}, old, p));
+    };
+    call(isNew ? 'addDelivery' : 'updateDelivery', p, true).then(function () {
+      toast('Saved'); afterWrite();
+    }, function (e) {
+      if (!e || !e.network) { undo(); deliveryForm(isNew ? p : Object.assign({}, old, p)); return; }
+      // No reply from Google: it may have saved anyway. Look at the sheet before deciding.
+      toast('Checking whether it was saved…');
+      load(true, true).then(function () {
+        var saved = S.deliveries.filter(function (x) {
+          return String(x.chassis).toUpperCase() === ch && x.model === p.model && x.color === p.color &&
+            x.from === p.from && x.to === p.to && (isNew ? x.status === 'Pending' : x.id === d.id);
+        })[0];
+        if (saved) { toast('Saved'); rerender(true); return; }
+        toast('Not saved (connection problem). Please try again.', true);
+        deliveryForm(isNew ? p : Object.assign({}, old, p));
+      }, function () {
+        undo();
+        toast('No connection, so it may not have saved. Check the list when you have signal before saving again.', true);
+      });
     });
   }
   function scanBarcode(file) {
@@ -1123,7 +1155,7 @@ window.CK_BUILD = "2026-12-17T15:31:37.069Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '12';
+  var APP_VERSION = '13';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
@@ -1135,14 +1167,15 @@ window.CK_BUILD = "2026-12-17T15:31:37.069Z";
         var m = /CK_BUILD = "([^"]+)"/.exec(t);
         if (!m || m[1] === window.CK_BUILD) return;
         // Don't interrupt someone filling in a form, or an upload in progress.
-        if (!$('modal').classList.contains('hidden') || flushing) { lastUpdateCheck = 0; return; }
+        if (!$('modal').classList.contains('hidden') || flushing || S.inflight > 0) { lastUpdateCheck = 0; return; }
         location.reload();
       }).catch(function () { /* offline: try next time */ });
   }
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) return;
     checkForUpdate();
-    if (S.token && S.user && Date.now() - (S.lastLoad || 0) > 60000 && $('modal').classList.contains('hidden')) {
+    if (S.token && S.user && S.inflight === 0 && $('modal').classList.contains('hidden') &&
+        (Date.now() - (S.lastLoad || 0) > 60000 || S.lastWriteDone > (S.lastLoad || 0))) {
       load(true, true).catch(function () { /* keep showing saved data */ });
     }
   });
