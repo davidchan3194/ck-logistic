@@ -130,6 +130,10 @@
   .ptable td.cur { background: #fff6f7; font-weight: 700; }
   .ptable tr.total td { font-weight: 700; border-top: 1px solid var(--line); background: #fafbfc; }
   .late-dot { display: inline-block; background: #fde8e8; color: var(--bad); border-radius: 999px; padding: 0 6px; font-size: 11px; font-weight: 700; }
+  .qbar { position: sticky; top: 46px; z-index: 4; display: flex; align-items: center; gap: 10px; padding: 9px 14px;
+    background: #fff4e5; color: #7c4a03; border-bottom: 1px solid #f3d9b1; font-size: 13px; }
+  .qbar span { flex: 1; }
+  .badge.waiting { background: #fff4e5; color: var(--warn); }
   .detail-grid { display: grid; grid-template-columns: 120px 1fr; gap: 6px 10px; font-size: 14px; margin-top: 10px; }
   .detail-grid .k { color: var(--muted); }
   img.proof { width: 100%; border-radius: 8px; margin-top: 8px; background: #f0f1f3; }
@@ -143,6 +147,7 @@
     <button class="icon-btn" id="refreshBtn" title="Refresh" aria-label="Refresh">&#x21bb;</button>
   </header>
 
+  <div id="qbar" class="qbar hidden" role="status"></div>
   <main id="app">
     <section id="login" class="screen">
       <div class="login-card">
@@ -316,15 +321,105 @@
     if (expired) $('loginErr').textContent = 'Your session ended. Please sign in again.';
   }
 
+  /* ---------------- Offline delivery queue ----------------
+   * A confirmed delivery (photo + signature + GPS) is first saved on the phone (IndexedDB), then uploaded.
+   * With no signal it stays saved and is re-sent automatically when signal returns, even after the app is closed and reopened. */
+  var Q = (function () {
+    var mem = {}, dbp = null;
+    function db() {
+      if (!dbp) dbp = new Promise(function (res, rej) {
+        if (!window.indexedDB) return rej(new Error('no storage'));
+        var r = indexedDB.open('ck_logistic', 1);
+        r.onupgradeneeded = function () { r.result.createObjectStore('deliveries', { keyPath: 'id' }); };
+        r.onsuccess = function () { res(r.result); };
+        r.onerror = function () { rej(r.error); };
+      });
+      return dbp;
+    }
+    function run(mode, fn) {
+      return db().then(function (d) {
+        return new Promise(function (res, rej) {
+          var t = d.transaction('deliveries', mode), req = fn(t.objectStore('deliveries'));
+          t.oncomplete = function () { res(req.result); };
+          t.onerror = t.onabort = function () { rej(t.error); };
+        });
+      });
+    }
+    return {
+      put: function (it) { return run('readwrite', function (s) { return s.put(it); }).catch(function () { mem[it.id] = it; Q.memOnly = true; }); },
+      del: function (id) { delete mem[id]; return run('readwrite', function (s) { return s.delete(id); }).catch(function () {}); },
+      all: function () {
+        return run('readonly', function (s) { return s.getAll(); }).catch(function () { return []; })
+          .then(function (list) { return (list || []).concat(Object.keys(mem).map(function (k) { return mem[k]; })); });
+      }
+    };
+  })();
+  S.queued = {};
+  var flushing = false, flushTimer = null;
+
+  function rawApi(action, payload) {
+    return new Promise(function (res, rej) {
+      google.script.run
+        .withSuccessHandler(res)
+        .withFailureHandler(function (e) { var err = new Error((e && e.message) || String(e)); err.network = true; rej(err); })
+        .api(S.token, action, payload);
+    });
+  }
+  function refreshQueue() {
+    return Q.all().then(function (items) {
+      S.queued = {};
+      items.forEach(function (it) { S.queued[it.id] = it; });
+      var n = items.length, bar = $('qbar');
+      if (!n) { bar.classList.add('hidden'); clearInterval(flushTimer); flushTimer = null; return items; }
+      bar.classList.remove('hidden');
+      bar.innerHTML = '<span>&#x1F4F6; <b>' + n + ' ' + (n === 1 ? 'delivery' : 'deliveries') + '</b> saved on this phone, waiting for signal. ' +
+        (S.token ? 'They upload by themselves.' : 'Sign in to upload them.') + '</span>' +
+        (S.token ? '<button class="btn small" id="qRetry">' + (flushing ? 'Sending…' : 'Send now') + '</button>' : '');
+      if (!flushTimer) flushTimer = setInterval(flushQueue, 30000);
+      return items;
+    });
+  }
+  function flushQueue() {
+    if (flushing || !S.token) return Promise.resolve();
+    flushing = true;
+    var sent = 0;
+    return refreshQueue().then(function (items) {
+      return items.reduce(function (p, it) {
+        return p.then(function () {
+          return rawApi('deliver', Object.assign({}, it.payload, { queued: true })).then(function (res) {
+            if (res && res.ok) { sent++; return Q.del(it.id); }
+            if (res && res.auth) { var a = new Error('auth'); a.auth = true; throw a; }
+            var msg = (res && res.error) || 'Unknown error';
+            if (/busy|try again|timed out|service|server/i.test(msg)) { var b = new Error(msg); b.network = true; throw b; }
+            // A real refusal (e.g. job cancelled meanwhile): stop retrying and tell the driver.
+            return Q.del(it.id).then(function () { toast('Not saved: ' + it.label + ' — ' + msg, true); });
+          });
+        });
+      }, Promise.resolve());
+    }).catch(function (e) {
+      if (e && e.auth) logout(true);
+    }).then(function () {
+      flushing = false;
+      return refreshQueue();
+    }).then(function () {
+      if (sent) { toast(sent + (sent === 1 ? ' delivery' : ' deliveries') + ' uploaded. Salesman notified.'); load(true); }
+    });
+  }
+  window.addEventListener('online', function () { flushQueue(); });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) flushQueue(); });
+
   /* ---------------- Load & tabs ---------------- */
   function load(keepTab) {
     return call('bootstrap').then(function (d) {
       S.user = d.user; S.lists = d.lists; S.people = d.people; S.deliveries = d.deliveries; S.notes = d.notes; S.today = d.today;
-      $('login').classList.add('hidden');
-      ['view', 'tabs', 'topbar'].forEach(function (id) { $(id).classList.remove('hidden'); });
-      $('who').textContent = S.user.name + ' · ' + S.user.role;
-      buildTabs();
-      go(keepTab && S.tab ? S.tab : tabsFor()[0].id);
+      return refreshQueue().then(function () {
+        $('login').classList.add('hidden');
+        ['view', 'tabs', 'topbar'].forEach(function (id) { $(id).classList.remove('hidden'); });
+        $('who').textContent = S.user.name + ' · ' + S.user.role;
+        buildTabs();
+        go(keepTab && S.tab ? S.tab : tabsFor()[0].id);
+        if (Object.keys(S.queued).length && !flushing) setTimeout(flushQueue, 500);
+      });
     });
   }
   function tabsFor() {
@@ -519,7 +614,7 @@
 
   /* ---------------- Today ---------------- */
   function todayList() {
-    var list = S.deliveries.filter(function (d) { return d.status === 'Scheduled' || d.status === 'In Transit'; });
+    var list = S.deliveries.filter(function (d) { return (d.status === 'Scheduled' || d.status === 'In Transit') && !S.queued[d.id]; });
     if (isRole('Driver')) list = list.filter(function (d) { return !d.driver || d.driver === S.user.email; });
     return list.sort(function (a, b) { return (Number(a.stop) || 999) - (Number(b.stop) || 999) || a.to.localeCompare(b.to); });
   }
@@ -533,7 +628,15 @@
     var h = '<div class="tiles"><div class="tile"><div class="v">' + sched.length + '</div><div class="l">Scheduled</div></div>' +
       '<div class="tile"><div class="v">' + transit.length + '</div><div class="l">On the lorry</div></div>' +
       '<div class="tile"><div class="v">' + doneToday.length + '</div><div class="l">Delivered today</div></div></div>';
-    if (!list.length) h += '<div class="empty">No jobs right now.</div>';
+    var waiting = Object.keys(S.queued).map(function (id) { return byId(id); }).filter(Boolean);
+    if (!list.length && !waiting.length) h += '<div class="empty">No jobs right now.</div>';
+    if (waiting.length) {
+      h += '<h2>Delivered — waiting to upload <span class="count">(' + waiting.length + ')</span></h2>';
+      waiting.forEach(function (d) {
+        var c = card(d, {});
+        h += c.replace('<span class="badge ' + esc(d.status) + '">' + esc(d.status) + '</span>', '<span class="badge waiting">Saved on phone</span>');
+      });
+    }
     if (transit.length) {
       h += '<h2>On the lorry <span class="count">(' + transit.length + ')</span></h2>';
       transit.forEach(function (d) {
@@ -593,8 +696,19 @@
       if (!pad.hasInk()) { toast('Get the recipient to sign.', true); return; }
       var note = $('pGpsNote') ? $('pGpsNote').value.trim() : '';
       if (P.lat === '' && !note) { toast('Location missing — write the reason.', true); return; }
-      call('deliver', { id: d.id, photo: P.photo, signature: pad.toDataURL(), lat: P.lat, lng: P.lng, gpsNote: note })
-        .then(function () { closeModal(); toast('Delivered. Salesman notified.'); load(true); });
+      var item = {
+        id: d.id, label: d.model + ' ' + d.color + ' (' + d.chassis + ') to ' + d.to, savedAt: Date.now(),
+        payload: { id: d.id, photo: P.photo, signature: pad.toDataURL(), lat: P.lat, lng: P.lng, gpsNote: note, signedAt: Date.now() }
+      };
+      // Save on the phone first, so nothing is lost if the signal drops, then upload.
+      Q.put(item).then(function () {
+        closeModal();
+        toast(navigator.onLine === false ? 'No signal: delivery saved on this phone. It uploads by itself later.' : 'Saved. Uploading…');
+        return refreshQueue();
+      }).then(function () {
+        go(S.tab);
+        return flushQueue();
+      });
     };
   }
   function getLocation(cb) {
@@ -815,6 +929,7 @@
     if (t.id === 'loginBtn') return doLogin();
     if (t.id === 'ownerBtn') return ownerSave();
     if (t.id === 'refreshBtn') return load(true);
+    if (t.id === 'qRetry') { t.textContent = 'Sending…'; return flushQueue(); }
     if (t.id === 'newBtn') return deliveryForm();
     if (t.id === 'schedBtn') return scheduleForm();
     if (t.id === 'hGo') return searchHistory();
@@ -877,7 +992,16 @@
 
   /* ---------------- Start ---------------- */
   S.token = store.get('ck_token'); S.pendingView = store.get('ck_pv') || 'table';
-  if (S.token) load().catch(function () { showLogin(); }); else showLogin();
+  refreshQueue();
+  function start() {
+    return load().catch(function () {
+      if (!S.token) return; // signed out (session ended): login screen already shown
+      showLogin();
+      $('loginErr').textContent = 'No connection right now. Deliveries saved on this phone are safe and will upload when signal returns.';
+    });
+  }
+  window.addEventListener('online', function () { if (S.token && !S.user) start(); });
+  if (S.token) start(); else showLogin();
 })();
 </script>
 
