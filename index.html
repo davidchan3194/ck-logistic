@@ -160,6 +160,7 @@
         <label>PIN<input id="loginPin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="8"></label>
         <button class="btn primary block" id="loginBtn">Sign in</button>
         <p class="error" id="loginErr"></p>
+        <p class="muted" id="appVersion" style="text-align:center;font-size:12px;margin:8px 0 0"></p>
       </div>
       <div class="login-card hidden" id="ownerCard" style="margin-top:14px">
         <h3 style="margin:0 0 4px">Owner: set your admin PIN</h3>
@@ -178,6 +179,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
+window.CK_BUILD = "2026-12-17T15:31:37.069Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -420,6 +422,7 @@
   /* Speed: the last data received is kept on the phone, so the app opens instantly
    * and then refreshes quietly in the background (the ↻ icon spins while it does). */
   function applyBoot(d) {
+    S.lastLoad = Date.now();
     S.user = d.user; S.lists = d.lists; S.people = d.people; S.deliveries = d.deliveries; S.notes = d.notes; S.today = d.today;
     store.set('ck_boot', JSON.stringify({ at: Date.now(), d: d }));
   }
@@ -992,7 +995,8 @@
     if (!S.notes.length) h += '<div class="empty">No tasks.</div>';
     if (isRole('Admin')) h += '<h2>Users</h2><div id="uList" class="muted">Loading…</div><button class="btn block" id="uAdd">+ Add user</button>';
     h += '<h2>My account</h2><div class="card"><div class="main"><div class="title">' + esc(S.user.name) + '</div><div class="sub">' + esc(S.user.email) + ' · ' + esc(S.user.role) + ' · ' + esc(S.user.branch) + '</div></div></div>' +
-      '<button class="btn block" id="myPin">Change my PIN</button><button class="btn block danger" id="logoutBtn">Sign out</button>';
+      '<button class="btn block" id="myPin">Change my PIN</button><button class="btn block danger" id="logoutBtn">Sign out</button>' +
+      '<p class="muted" style="text-align:center;font-size:12px;margin-top:14px">' + esc(versionText()) + '</p>';
     $('view').innerHTML = h;
     if (isRole('Admin')) loadUsers();
   }
@@ -1115,8 +1119,49 @@
     if (e.key === 'Enter' && e.target.id === 'hQ') searchHistory();
   });
 
+  /* ---------------- Version, self-update and resume ----------------
+   * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
+   * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
+   * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
+  var APP_VERSION = '12';
+  var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
+  var lastUpdateCheck = 0;
+  function checkForUpdate() {
+    if (!window.CK_BUILD || !window.fetch || Date.now() - lastUpdateCheck < 60000) return;
+    lastUpdateCheck = Date.now();
+    fetch(location.pathname + '?u=' + Date.now(), { cache: 'no-store', credentials: 'omit' })
+      .then(function (r) { return r.ok ? r.text() : ''; })
+      .then(function (t) {
+        var m = /CK_BUILD = "([^"]+)"/.exec(t);
+        if (!m || m[1] === window.CK_BUILD) return;
+        // Don't interrupt someone filling in a form, or an upload in progress.
+        if (!$('modal').classList.contains('hidden') || flushing) { lastUpdateCheck = 0; return; }
+        location.reload();
+      }).catch(function () { /* offline: try next time */ });
+  }
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) return;
+    checkForUpdate();
+    if (S.token && S.user && Date.now() - (S.lastLoad || 0) > 60000 && $('modal').classList.contains('hidden')) {
+      load(true, true).catch(function () { /* keep showing saved data */ });
+    }
+  });
+  window.addEventListener('pageshow', function (e) { if (e.persisted) checkForUpdate(); });
+  function versionText() { return 'App version ' + APP_VERSION + (window.CK_BUILD ? ' · fast link' : ' · Google link'); }
+  function oldLinkBanner() {
+    if (window.CK_BUILD) return;
+    var b = document.createElement('div');
+    b.className = 'qbar';
+    b.innerHTML = '<span>&#x26A1; A <b>faster</b> version of this app is available.</span>' +
+      '<a class="btn small" href="' + FAST_LINK + '" target="_top" rel="noopener">Open fast app</a>';
+    document.body.insertBefore(b, document.body.firstChild);
+  }
+
   /* ---------------- Start ---------------- */
   S.token = store.get('ck_token'); S.pendingView = store.get('ck_pv') || 'table';
+  oldLinkBanner();
+  setTimeout(checkForUpdate, 3000);
+  if ($('appVersion')) $('appVersion').textContent = versionText();
   refreshQueue();
   function start() {
     var c = cachedBoot();
