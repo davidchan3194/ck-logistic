@@ -157,6 +157,27 @@
   .ptable .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .ptable td.cur { background: #fff6f7; font-weight: 700; }
   .ptable tr.total td { font-weight: 700; border-top: 1px solid var(--line); background: #fafbfc; }
+  /* Pending table on a phone: one line per bike, small font, no sideways scrolling.
+     Date and chassis always show in full; long model, colour, from and remark are cut with "…" (tap the row for everything). */
+  @media (max-width: 600px) {
+    table.ptable.pend { min-width: 0; font-size: 11px; }
+    .ptable.pend th { font-size: 10.5px; padding: 5px 3px; }
+    .ptable.pend td { padding: 7px 3px; }
+    .ptable.pend td.ck { padding: 7px 0 7px 4px; }
+    .ptable.pend td.ck input, .grp input.selgrp { width: 15px; height: 15px; }
+    .ptable.pend col.c-ck { width: 23px !important; }
+    .ptable.pend col.c-dt { width: 34px !important; }
+    .ptable.pend col.c-ch { width: 56px !important; }
+    .ptable.pend col.c-md { width: 66px !important; }
+    .ptable.pend col.c-co { width: 46px !important; }
+    .ptable.pend col.c-fr { width: 66px !important; }
+    .ptable.pend .late-dot, .ptable.pend .saving-dot { display: none; }
+    .ptable.pend td.late { color: var(--bad); }
+    .ptable.pend tr.saving { opacity: .55; }
+    .ptable.pend td.from { font-weight: 600; }
+    .ptable.pend .rmk { max-width: none; }
+    .ptable.pend .pc-only { display: none; }
+  }
   .late-dot { display: inline-block; background: #fde8e8; color: var(--bad); border-radius: 999px; padding: 0 6px; font-size: 11px; font-weight: 700; }
   .qbar { position: sticky; top: 46px; z-index: 4; display: flex; align-items: center; gap: 10px; padding: 9px 14px;
     background: #fff4e5; color: #7c4a03; border-bottom: 1px solid #f3d9b1; font-size: 13px; }
@@ -205,7 +226,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-17T18:43:47.376Z";
+window.CK_BUILD = "2026-12-17T19:14:52.826Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -590,7 +611,7 @@ window.CK_BUILD = "2026-12-17T18:43:47.376Z";
     list.forEach(function (d) { if (isDl(d.to)) nDl++; else branches[d.to] = (branches[d.to] || 0) + 1; });
     if (S.pendingFilter !== 'ALL' && S.pendingFilter !== '_DL' && !branches[S.pendingFilter]) S.pendingFilter = 'ALL';
     var shown = S.pendingFilter === 'ALL' ? list : list.filter(function (d) { return S.pendingFilter === '_DL' ? isDl(d.to) : d.to === S.pendingFilter; });
-    var tbcFirst = function (x) { return (x === 'TBC' ? '0' : isDl(x) ? '2' : '1') + x; };
+    var tbcFirst = function (x) { return x === 'TBC' ? '0' : placeKey(x); };
     shown.sort(function (a, b) { return tbcFirst(a.to).localeCompare(tbcFirst(b.to)) || a.dateAdded.localeCompare(b.dateAdded); });
 
     var h = '<div class="toolbar"><div class="grow"><b>' + list.length + '</b> waiting for delivery</div>';
@@ -619,16 +640,16 @@ window.CK_BUILD = "2026-12-17T18:43:47.376Z";
         h += '<div class="grp' + (g === 'TBC' ? ' tbc' : '') + '">' +
           (isRole('Admin') ? '<input type="checkbox" class="selgrp" data-to="' + esc(g) + '"' + (all ? ' checked' : '') + ' aria-label="Select all to ' + esc(g) + '">' : '') +
           (g === 'TBC' ? '<span>To <b>TBC</b> – needs destination</span>' : '<span>To <b>' + esc(g) + '</b>' + (isDl(g) ? ' <span class="dtag">dealer</span>' : '') + '</span>') + '<span class="gcount">' + items.length + '</span></div>' +
-          '<div class="tscroll"><table class="ptable fixed"><colgroup>' + (isRole('Admin') ? '<col style="width:34px">' : '') +
-          '<col style="width:70px"><col style="width:104px"><col style="width:92px"><col style="width:78px"><col style="width:96px"><col></colgroup><thead><tr>' + (isRole('Admin') ? '<th></th>' : '') +
-          '<th>Date</th><th>Chassis/Plate</th><th>Model</th><th>Colour</th><th>From</th><th>Remark</th></tr></thead><tbody>';
+          '<div class="tscroll"><table class="ptable fixed pend"><colgroup>' + (isRole('Admin') ? '<col class="c-ck" style="width:34px">' : '') +
+          '<col class="c-dt" style="width:70px"><col class="c-ch" style="width:104px"><col class="c-md" style="width:92px"><col class="c-co" style="width:78px"><col class="c-fr" style="width:96px"><col></colgroup><thead><tr>' + (isRole('Admin') ? '<th></th>' : '') +
+          '<th>Date</th><th>Chassis<span class="pc-only">/Plate</span></th><th>Model</th><th>Colour</th><th>From</th><th>Remark</th></tr></thead><tbody>';
         items.forEach(function (d) {
           var w = daysSince(d.dateAdded);
-          h += '<tr data-row="' + esc(d.id) + '"' + (S.selected[d.id] ? ' class="picked"' : '') + '>' +
+          h += '<tr data-row="' + esc(d.id) + '" class="' + (S.selected[d.id] ? 'picked' : '') + (d.saving ? ' saving' : '') + '">' +
             (isRole('Admin') ? '<td class="ck"><input type="checkbox" class="sel" data-id="' + esc(d.id) + '"' + (S.selected[d.id] ? ' checked' : '') + '></td>' : '') +
-            '<td class="nowrap">' + esc(shortDate(d.dateAdded)) + (w !== null && w > 2 ? ' <span class="late-dot" title="waiting ' + w + ' days">' + w + 'd</span>' : '') + (d.saving ? ' <span class="saving-dot">saving…</span>' : '') + '</td>' +
+            '<td class="nowrap' + (w !== null && w > 2 ? ' late' : '') + '">' + esc(shortDate(d.dateAdded)) + (w !== null && w > 2 ? ' <span class="late-dot" title="waiting ' + w + ' days">' + w + 'd</span>' : '') + (d.saving ? ' <span class="saving-dot">saving…</span>' : '') + '</td>' +
             '<td class="nowrap mono">' + esc(d.chassis) + '</td><td class="nowrap">' + esc(d.model) + '</td><td class="nowrap">' + esc(d.color) + '</td>' +
-            '<td>' + esc(d.from) + '</td><td class="rmk">' + esc(d.remark) + '</td></tr>';
+            '<td class="from">' + esc(d.from) + '</td><td class="rmk">' + esc(d.remark) + '</td></tr>';
         });
         h += '</tbody></table></div>';
       });
@@ -784,7 +805,7 @@ window.CK_BUILD = "2026-12-17T18:43:47.376Z";
   function scheduleForm() {
     var ids = Object.keys(S.selected);
     var items = ids.map(byId).filter(Boolean);
-    items.sort(function (a, b) { return a.to.localeCompare(b.to); });
+    items.sort(function (a, b) { return placeKey(a.to).localeCompare(placeKey(b.to)); });
     var drivers = S.people.filter(function (p) { return p.role === 'Driver' || p.role === 'Admin'; })
       .map(function (p) { return { value: p.email, label: p.name + (p.role === 'Admin' ? ' (admin)' : '') }; });
     var stopOf = {}, n = 0, h = '';
@@ -814,7 +835,7 @@ window.CK_BUILD = "2026-12-17T18:43:47.376Z";
   function todayList() {
     var list = S.deliveries.filter(function (d) { return (d.status === 'Scheduled' || d.status === 'In Transit') && !S.queued[d.id]; });
     if (isRole('Driver')) list = list.filter(function (d) { return !d.driver || d.driver === S.user.email; });
-    return list.sort(function (a, b) { return (Number(a.stop) || 999) - (Number(b.stop) || 999) || a.to.localeCompare(b.to); });
+    return list.sort(function (a, b) { return (Number(a.stop) || 999) - (Number(b.stop) || 999) || placeKey(a.to).localeCompare(placeKey(b.to)); });
   }
   function renderToday() {
     var list = todayList();
@@ -870,6 +891,11 @@ window.CK_BUILD = "2026-12-17T18:43:47.376Z";
     var ds = (S.lists && S.lists.dealers) || [];
     for (var i = 0; i < ds.length; i++) if (ds[i].label === label) return ds[i];
     return null;
+  }
+  /** Sort key for a place: our branches in the set order (HQ, KRR, SBG, TPP...), then dealers A-Z. */
+  function placeKey(v) {
+    var i = ((S.lists && S.lists.branches) || []).indexOf(v);
+    return i >= 0 && v !== 'DEALER' ? '1' + ('00' + i).slice(-3) : '2' + v;
   }
   function placeName(v) { return v === 'TBC' ? 'TBC (not sure yet)' : v; }
   function placeField(id, label, value, side) {
@@ -1414,7 +1440,7 @@ window.CK_BUILD = "2026-12-17T18:43:47.376Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '20';
+  var APP_VERSION = '21';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
