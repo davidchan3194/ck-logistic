@@ -161,7 +161,7 @@
      Date and chassis always show in full; long model, colour, from and remark are cut with "…" (tap the row for everything). */
   @media (max-width: 600px) {
     table.ptable.pend { min-width: 0; font-size: 11px; }
-    .ptable.pend th { font-size: 10.5px; padding: 5px 3px; }
+    .ptable.pend th { font-size: 10.5px; padding: 5px 3px; overflow: hidden; text-overflow: ellipsis; }
     .ptable.pend td { padding: 7px 3px; }
     .ptable.pend td.ck { padding: 7px 0 7px 4px; }
     .ptable.pend td.ck input, .grp input.selgrp { width: 15px; height: 15px; }
@@ -226,7 +226,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-17T19:14:52.826Z";
+window.CK_BUILD = "2026-12-17T19:19:03.849Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -656,8 +656,32 @@ window.CK_BUILD = "2026-12-17T19:14:52.826Z";
     }
     if (isRole('Admin')) h += '<div class="stickybar"><button class="btn primary" id="schedBtn" disabled>Add selected to today</button></div>';
     $('view').innerHTML = h;
+    fitPendCols();
     updateSchedBtn();
   }
+  /** Phone only: From must always show in full. Each group's From column is widened to its longest
+   *  name; model, colour and remark give up the room (date and chassis keep their fixed width). */
+  function fitPendCols() {
+    if (!window.matchMedia || !matchMedia('(max-width: 600px)').matches) return;
+    var px = function (el, w) { if (el) el.style.setProperty('width', Math.round(w) + 'px', 'important'); };
+    document.querySelectorAll('table.pend').forEach(function (t) {
+      var fr = t.querySelector('col.c-fr'), md = t.querySelector('col.c-md'), co = t.querySelector('col.c-co');
+      if (!fr) return;
+      px(fr, 46); px(md, 66); px(co, 46);
+      var need = 46;
+      t.querySelectorAll('td.from').forEach(function (td) { need = Math.max(need, td.scrollWidth + 2); });
+      var row = t.querySelector('tbody tr'); if (!row) return;
+      var fixed = 0;
+      [].slice.call(row.children).forEach(function (td) {
+        if (!td.classList.contains('from') && !td.classList.contains('rmk') && td.cellIndex < row.children.length - 4) fixed += td.offsetWidth;
+      });
+      var rest = t.clientWidth - fixed - need; // room for model + colour + remark
+      var m = 66, c = 46;
+      if (rest < m + c + 24) { m = Math.max(34, (rest - 24) * 0.58); c = Math.max(28, rest - 24 - m); }
+      px(fr, need); px(md, m); px(co, c);
+    });
+  }
+  window.addEventListener('resize', function () { if (S.tab === 'pending') fitPendCols(); });
   function pendingActions(d) {
     var acts = '';
     if (d.to === 'TBC' && mayChooseDest(d)) acts += '<button class="btn small primary" data-act="dest" data-id="' + esc(d.id) + '">Set destination</button>';
@@ -1440,7 +1464,7 @@ window.CK_BUILD = "2026-12-17T19:14:52.826Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '21';
+  var APP_VERSION = '22';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
