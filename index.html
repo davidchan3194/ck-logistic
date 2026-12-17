@@ -182,7 +182,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-17T16:17:18.694Z";
+window.CK_BUILD = "2026-12-17T17:27:02.602Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -610,8 +610,10 @@ window.CK_BUILD = "2026-12-17T16:17:18.694Z";
     var L = S.lists;
     var canScan = 'BarcodeDetector' in window;
     openModal('<h3>' + (d.id ? 'Edit delivery' : 'New delivery') + '</h3>' +
-      '<label>Motor model<select id="fModel">' + opts(L.models, d.model, 'Choose model') + '</select></label>' +
-      '<label>Colour<select id="fColor">' + opts(L.colors, d.color, 'Choose colour') + '</select></label>' +
+      '<label>Motor model<input id="fModel" list="dlModel" maxlength="40" autocapitalize="characters" autocomplete="off" placeholder="Type model" value="' + esc(d.model || '') + '"></label>' +
+      '<datalist id="dlModel">' + (L.models || []).map(function (v) { return '<option value="' + esc(v) + '">'; }).join('') + '</datalist>' +
+      '<label>Colour<input id="fColor" list="dlColor" maxlength="40" autocapitalize="characters" autocomplete="off" placeholder="Type colour" value="' + esc(d.color || '') + '"></label>' +
+      '<datalist id="dlColor">' + (L.colors || []).map(function (v) { return '<option value="' + esc(v) + '">'; }).join('') + '</datalist>' +
       '<label for="fChassis">Chassis / plate no. <span class="muted" id="fChCount" style="float:right;font-weight:400"></span></label><div class="row"><input id="fChassis" value="' + esc(d.chassis || '') + '" autocapitalize="characters" maxlength="' + (d.id ? 20 : 6) + '" placeholder="6 letters or numbers">' +
       (canScan ? '<label class="btn" style="flex:0 0 auto;margin:4px 0 0;color:inherit">Scan<input id="fScan" type="file" accept="image/*" capture="environment" class="hidden"></label>' : '') +
       '</div>' +
@@ -636,7 +638,7 @@ window.CK_BUILD = "2026-12-17T16:17:18.694Z";
     });
     countCh();
     $('fSave').onclick = function () {
-      var p = { id: d.id, model: $('fModel').value, color: $('fColor').value, chassis: $('fChassis').value,
+      var p = { id: d.id, model: $('fModel').value.trim().toUpperCase(), color: $('fColor').value.trim().toUpperCase(), chassis: $('fChassis').value,
                 from: $('fFrom').value, to: $('fTo').value, remark: $('fRemark').value };
       if (!p.model || !p.color || !p.chassis.trim() || !p.from || !p.to) { toast('Fill in model, colour, chassis, from and to.', true); return; }
       if (p.from === p.to) { toast('From and To cannot be the same branch.', true); return; }
@@ -1180,7 +1182,7 @@ window.CK_BUILD = "2026-12-17T16:17:18.694Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '15';
+  var APP_VERSION = '16';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
