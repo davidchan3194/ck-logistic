@@ -1,0 +1,885 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+  <meta name="theme-color" content="#c8102e">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="CK Logistic">
+  <title>CK Logistic</title>
+  <meta charset="utf-8">
+  <style>
+  :root {
+    --bg: #f4f5f7; --card: #fff; --ink: #1d2433; --muted: #6b7280; --line: #e3e6ea;
+    --brand: #c8102e; --brand-ink: #fff; --ok: #15803d; --warn: #b45309; --bad: #b91c1c; --blue: #1d4ed8;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 15px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+  .hidden { display: none !important; }
+  .muted { color: var(--muted); }
+  .error { color: var(--bad); min-height: 1.2em; }
+
+  header#topbar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 10px;
+    padding: 10px 14px; background: var(--brand); color: var(--brand-ink); }
+  .brand { font-weight: 700; font-size: 17px; }
+  .who { flex: 1; text-align: right; font-size: 13px; opacity: .9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .icon-btn { background: transparent; border: 0; color: inherit; font-size: 22px; padding: 2px 6px; cursor: pointer; }
+
+  main { padding: 12px 12px 90px; max-width: 760px; margin: 0 auto; }
+  .login-card { background: var(--card); border-radius: 12px; padding: 22px; margin-top: 40px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  .login-card h1 { margin: 0 0 4px; color: var(--brand); }
+
+  label { display: block; font-size: 13px; color: var(--muted); margin: 12px 0 0; }
+  input, select, textarea { width: 100%; margin-top: 4px; padding: 11px 12px; font: inherit; color: var(--ink);
+    border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+  textarea { min-height: 70px; resize: vertical; }
+  .row { display: flex; gap: 10px; }
+  .row > * { flex: 1; }
+
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 11px 14px; border-radius: 8px;
+    border: 1px solid var(--line); background: #fff; color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
+  .btn.primary { background: var(--brand); border-color: var(--brand); color: var(--brand-ink); }
+  .btn.ok { background: var(--ok); border-color: var(--ok); color: #fff; }
+  .btn.danger { color: var(--bad); border-color: #f1c4c4; }
+  .btn.small { padding: 6px 10px; font-size: 13px; }
+  .btn.block { width: 100%; margin-top: 16px; }
+  .btn:disabled { opacity: .5; cursor: default; }
+
+  .toolbar { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; flex-wrap: wrap; }
+  .toolbar .grow { flex: 1; }
+  .chips { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; margin-bottom: 8px; }
+  .chip { flex: 0 0 auto; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: #fff; font-size: 13px; cursor: pointer; }
+  .chip.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+
+  h2 { font-size: 16px; margin: 18px 4px 8px; }
+  h2 .count { color: var(--muted); font-weight: 400; }
+  .card { background: var(--card); border-radius: 10px; padding: 12px; margin-bottom: 8px; box-shadow: 0 1px 2px rgba(0,0,0,.06);
+    display: flex; gap: 10px; align-items: flex-start; }
+  .card .main { flex: 1; min-width: 0; }
+  .card .title { font-weight: 700; }
+  .card .sub { color: var(--muted); font-size: 13px; margin-top: 2px; }
+  .card .actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  .card input[type=checkbox] { width: 22px; height: 22px; margin: 2px 0 0; flex: 0 0 auto; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; background: #eef0f3; color: var(--ink); }
+  .badge.Pending { background: #fff4e5; color: var(--warn); }
+  .badge.Scheduled { background: #e8efff; color: var(--blue); }
+  .badge.In.Transit, .badge.transit { background: #f3e8ff; color: #6d28d9; }
+  .badge.Delivered { background: #e7f6ec; color: var(--ok); }
+  .badge.Cancelled { background: #fde8e8; color: var(--bad); }
+  .badge.late { background: #fde8e8; color: var(--bad); }
+  .stop { min-width: 34px; height: 34px; border-radius: 50%; background: var(--ink); color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 700; }
+  .empty { text-align: center; color: var(--muted); padding: 30px 10px; }
+
+  .stickybar { position: fixed; left: 0; right: 0; bottom: 62px; padding: 10px 12px; background: rgba(244,245,247,.96);
+    border-top: 1px solid var(--line); display: flex; gap: 8px; justify-content: center; z-index: 4; }
+  .stickybar .btn { flex: 1; max-width: 360px; }
+
+  nav#tabs { position: fixed; left: 0; right: 0; bottom: 0; height: 62px; background: #fff; border-top: 1px solid var(--line);
+    display: flex; z-index: 5; }
+  nav#tabs button { flex: 1; border: 0; background: transparent; font: inherit; font-size: 12px; color: var(--muted); cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
+  nav#tabs button .ic { font-size: 19px; }
+  nav#tabs button.on { color: var(--brand); font-weight: 700; }
+
+  .modal { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 20; display: flex; align-items: flex-end; justify-content: center; }
+  .modal .sheet { background: #fff; width: 100%; max-width: 640px; max-height: 92vh; overflow: auto; border-radius: 14px 14px 0 0; padding: 16px 16px 24px; }
+  .modal h3 { margin: 0 0 6px; }
+  .modal .foot { display: flex; gap: 8px; margin-top: 16px; }
+  .modal .foot .btn { flex: 1; }
+
+  .photo-preview { width: 100%; max-height: 260px; object-fit: contain; background: #f0f1f3; border-radius: 8px; margin-top: 8px; }
+  canvas.sig { width: 100%; height: 180px; border: 1px dashed #9aa1ab; border-radius: 8px; background: #fff; touch-action: none; margin-top: 6px; }
+  .gps { font-size: 13px; margin-top: 10px; }
+  .gps.ok { color: var(--ok); } .gps.bad { color: var(--bad); }
+
+  .bars .bar-row { display: flex; align-items: center; gap: 8px; margin: 4px 0; font-size: 13px; }
+  .bars .bar-row .k { width: 90px; flex: 0 0 90px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .bars .bar-row .track { flex: 1; background: #eceef1; border-radius: 4px; height: 14px; }
+  .bars .bar-row .fill { background: var(--brand); height: 14px; border-radius: 4px; }
+  .bars .bar-row .n { width: 36px; text-align: right; font-weight: 600; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; }
+  .tile { background: #fff; border-radius: 10px; padding: 12px; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
+  .tile .v { font-size: 24px; font-weight: 700; }
+  .tile .l { color: var(--muted); font-size: 12px; }
+
+  .toast { position: fixed; left: 50%; bottom: 80px; transform: translateX(-50%); background: #1d2433; color: #fff; padding: 10px 16px;
+    border-radius: 8px; z-index: 30; max-width: 90%; text-align: center; }
+  .toast.bad { background: var(--bad); }
+  .busy { position: fixed; inset: 0; background: rgba(255,255,255,.55); z-index: 40; display: flex; align-items: center; justify-content: center; }
+  .spinner { width: 38px; height: 38px; border-radius: 50%; border: 4px solid #ddd; border-top-color: var(--brand); animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .grp { display: flex; align-items: center; gap: 8px; margin: 14px 2px 6px; font-size: 15px; }
+  .grp input { width: 20px; height: 20px; margin: 0; }
+  .gcount { background: var(--ink); color: #fff; border-radius: 999px; padding: 1px 9px; font-size: 12px; font-weight: 700; }
+  .tscroll { overflow-x: auto; background: var(--card); border-radius: 10px; box-shadow: 0 1px 2px rgba(0,0,0,.06); margin-bottom: 6px; }
+  table.ptable { width: 100%; border-collapse: collapse; font-size: 13px; }
+  table.ptable.fixed { table-layout: fixed; min-width: 560px; }
+  .ptable.fixed td { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ptable th { text-align: left; font-weight: 600; color: var(--muted); font-size: 12px; padding: 7px 8px; border-bottom: 1px solid var(--line); background: #fafbfc; white-space: nowrap; }
+  .ptable td { padding: 8px; border-bottom: 1px solid #f0f1f3; vertical-align: top; }
+  .ptable tbody tr:last-child td { border-bottom: 0; }
+  .ptable tr[data-row] { cursor: pointer; }
+  .ptable tr[data-row]:active, .ptable tr.picked { background: #fff6f7; }
+  .ptable td.ck { width: 30px; padding-right: 0; }
+  .ptable td.ck input { width: 18px; height: 18px; margin: 0; }
+  .ptable .nowrap { white-space: nowrap; }
+  .ptable .mono { font-variant-numeric: tabular-nums; font-weight: 600; }
+  .ptable .rmk { color: var(--muted); max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ptable .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .ptable td.cur { background: #fff6f7; font-weight: 700; }
+  .ptable tr.total td { font-weight: 700; border-top: 1px solid var(--line); background: #fafbfc; }
+  .late-dot { display: inline-block; background: #fde8e8; color: var(--bad); border-radius: 999px; padding: 0 6px; font-size: 11px; font-weight: 700; }
+  .detail-grid { display: grid; grid-template-columns: 120px 1fr; gap: 6px 10px; font-size: 14px; margin-top: 10px; }
+  .detail-grid .k { color: var(--muted); }
+  img.proof { width: 100%; border-radius: 8px; margin-top: 8px; background: #f0f1f3; }
+</style>
+
+</head>
+<body>
+  <header id="topbar" class="hidden">
+    <div class="brand">CK Logistic</div>
+    <div class="who" id="who"></div>
+    <button class="icon-btn" id="refreshBtn" title="Refresh" aria-label="Refresh">&#x21bb;</button>
+  </header>
+
+  <main id="app">
+    <section id="login" class="screen">
+      <div class="login-card">
+        <h1>CK Logistic</h1>
+        <p class="muted">Sign in with your email and PIN</p>
+        <label>Email<input id="loginEmail" type="email" autocomplete="username" inputmode="email"></label>
+        <label>PIN<input id="loginPin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="8"></label>
+        <button class="btn primary block" id="loginBtn">Sign in</button>
+        <p class="error" id="loginErr"></p>
+      </div>
+      <div class="login-card hidden" id="ownerCard" style="margin-top:14px">
+        <h3 style="margin:0 0 4px">Owner: set your admin PIN</h3>
+        <p class="muted" id="ownerMsg" style="margin:0"></p>
+        <label>New PIN (4–8 digits)<input id="ownerPin" type="password" inputmode="numeric" maxlength="8" autocomplete="new-password"></label>
+        <button class="btn primary block" id="ownerBtn">Save PIN and sign in</button>
+        <p class="error" id="ownerErr"></p>
+      </div>
+    </section>
+    <section id="view" class="hidden"></section>
+  </main>
+
+  <nav id="tabs" class="hidden"></nav>
+  <div id="modal" class="modal hidden" role="dialog" aria-modal="true"><div class="sheet" id="modalBody"></div></div>
+  <div id="toast" class="toast hidden"></div>
+  <div id="busy" class="busy hidden"><div class="spinner"></div></div>
+
+  <script>
+(function () {
+  var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
+  var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
+  function send(fn, args) {
+    if (LOCAL[fn]) return Promise.resolve(LOCAL[fn]);
+    return fetch(ENDPOINT, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ fn: fn, args: args }),
+      credentials: 'omit',
+      redirect: 'follow',
+      cache: 'no-store'
+    }).then(function (r) {
+      if (!r.ok) throw new Error('Server replied ' + r.status);
+      return r.json();
+    });
+  }
+  function runner(ok, fail) {
+    return new Proxy({}, { get: function (_, name) {
+      if (name === 'withSuccessHandler') return function (f) { return runner(f, fail); };
+      if (name === 'withFailureHandler') return function (f) { return runner(ok, f); };
+      return function () {
+        var args = Array.prototype.slice.call(arguments);
+        send(name, args).then(function (res) { if (ok) ok(res); })
+          .catch(function (err) { if (fail) fail(err); });
+      };
+    } });
+  }
+  window.google = { script: { get run() { return runner(null, null); } } };
+})();
+</script>
+<script>
+(function () {
+  'use strict';
+
+  /* ---------------- State & storage ---------------- */
+  var S = { token: '', user: null, lists: { models: [], colors: [], branches: [] }, people: [], deliveries: [], notes: [],
+            today: '', tab: '', pendingFilter: 'ALL', mineOnly: false, selected: {} };
+  var store = {
+    get: function (k) { try { return window.localStorage.getItem(k) || ''; } catch (e) { return ''; } },
+    set: function (k, v) { try { window.localStorage.setItem(k, v); } catch (e) { /* ignore */ } },
+    del: function (k) { try { window.localStorage.removeItem(k); } catch (e) { /* ignore */ } }
+  };
+  var $ = function (id) { return document.getElementById(id); };
+
+  /* ---------------- Utilities ---------------- */
+  function esc(s) {
+    return String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function toast(msg, bad) {
+    var t = $('toast'); t.textContent = msg; t.className = 'toast' + (bad ? ' bad' : '');
+    clearTimeout(toast._t); toast._t = setTimeout(function () { t.className = 'toast hidden'; }, bad ? 5000 : 2600);
+  }
+  function busy(on) { $('busy').className = on ? 'busy' : 'busy hidden'; }
+  function daysSince(iso) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(iso || '') || !S.today) return null;
+    return Math.round((Date.parse(S.today + 'T00:00:00Z') - Date.parse(iso + 'T00:00:00Z')) / 864e5);
+  }
+  function personName(email) {
+    if (!email) return '';
+    for (var i = 0; i < S.people.length; i++) if (S.people[i].email === email) return S.people[i].name;
+    return email;
+  }
+  function opts(values, selected, placeholder) {
+    var h = placeholder ? '<option value="">' + esc(placeholder) + '</option>' : '';
+    values.forEach(function (v) {
+      var val = typeof v === 'object' ? v.value : v, label = typeof v === 'object' ? v.label : v;
+      h += '<option value="' + esc(val) + '"' + (val === selected ? ' selected' : '') + '>' + esc(label) + '</option>';
+    });
+    return h;
+  }
+  function isRole() { for (var i = 0; i < arguments.length; i++) if (S.user && S.user.role === arguments[i]) return true; return false; }
+
+  /* ---------------- Server calls ---------------- */
+  function call(action, payload, quiet) {
+    if (!quiet) busy(true);
+    return new Promise(function (resolve, reject) {
+      google.script.run
+        .withSuccessHandler(function (res) {
+          busy(false);
+          if (res && res.ok) return resolve(res.data);
+          if (res && res.auth) { logout(true); }
+          var msg = (res && res.error) || 'Something went wrong.';
+          toast(msg, true); reject(new Error(msg));
+        })
+        .withFailureHandler(function (err) {
+          busy(false);
+          var msg = 'Connection problem: ' + (err && err.message ? err.message : err);
+          toast(msg, true); reject(err);
+        })
+        .api(S.token, action, payload || {});
+    });
+  }
+
+  /* ---------------- Login ---------------- */
+  function showLogin() {
+    $('login').classList.remove('hidden');
+    ['view', 'tabs', 'topbar'].forEach(function (id) { $(id).classList.add('hidden'); });
+    $('loginEmail').value = store.get('ck_email');
+    google.script.run.withSuccessHandler(function (res) {
+      if (!res || !res.ok || !res.data.isOwner) return;
+      $('ownerCard').classList.remove('hidden');
+      $('ownerMsg').textContent = 'Signed in to Google as ' + res.data.email + '. ' +
+        (res.data.needsPin ? 'You have no PIN yet — set one here.' : 'Forgot your PIN? Set a new one here.');
+      if (!$('loginEmail').value) $('loginEmail').value = res.data.email;
+    }).ownerStatus();
+  }
+  function ownerSave() {
+    var pin = $('ownerPin').value.trim();
+    $('ownerErr').textContent = '';
+    if (!/^\d{4,8}$/.test(pin)) { $('ownerErr').textContent = 'PIN must be 4 to 8 digits.'; return; }
+    busy(true);
+    google.script.run
+      .withSuccessHandler(function (res) {
+        busy(false);
+        if (!res || !res.ok) { $('ownerErr').textContent = (res && res.error) || 'Failed.'; return; }
+        S.token = res.data.token; store.set('ck_token', S.token); store.set('ck_email', res.data.user.email);
+        $('ownerPin').value = ''; $('ownerCard').classList.add('hidden');
+        load();
+      })
+      .withFailureHandler(function (e) { busy(false); $('ownerErr').textContent = 'Error: ' + (e && e.message); })
+      .ownerSetPin(pin);
+  }
+  function doLogin() {
+    var email = $('loginEmail').value.trim(), pin = $('loginPin').value.trim();
+    $('loginErr').textContent = '';
+    if (!email || !pin) { $('loginErr').textContent = 'Enter your email and PIN.'; return; }
+    busy(true);
+    google.script.run
+      .withSuccessHandler(function (res) {
+        busy(false);
+        if (!res || !res.ok) { $('loginErr').textContent = (res && res.error) || 'Login failed.'; return; }
+        S.token = res.data.token; store.set('ck_token', S.token); store.set('ck_email', email);
+        $('loginPin').value = '';
+        load();
+      })
+      .withFailureHandler(function (e) { busy(false); $('loginErr').textContent = 'Connection problem: ' + (e && e.message); })
+      .login(email, pin);
+  }
+  function logout(expired) {
+    S.token = ''; store.del('ck_token'); showLogin();
+    if (expired) $('loginErr').textContent = 'Your session ended. Please sign in again.';
+  }
+
+  /* ---------------- Load & tabs ---------------- */
+  function load(keepTab) {
+    return call('bootstrap').then(function (d) {
+      S.user = d.user; S.lists = d.lists; S.people = d.people; S.deliveries = d.deliveries; S.notes = d.notes; S.today = d.today;
+      $('login').classList.add('hidden');
+      ['view', 'tabs', 'topbar'].forEach(function (id) { $(id).classList.remove('hidden'); });
+      $('who').textContent = S.user.name + ' · ' + S.user.role;
+      buildTabs();
+      go(keepTab && S.tab ? S.tab : tabsFor()[0].id);
+    });
+  }
+  function tabsFor() {
+    var all = {
+      pending: { id: 'pending', label: 'Pending', ic: '&#x1F4E6;' },
+      today: { id: 'today', label: isRole('Driver') ? 'My jobs' : 'Today', ic: '&#x1F69A;' },
+      loading: { id: 'loading', label: 'Loading', ic: '&#x1F4CB;' },
+      history: { id: 'history', label: 'History', ic: '&#x1F552;' },
+      stats: { id: 'stats', label: 'Stats', ic: '&#x1F4CA;' },
+      more: { id: 'more', label: 'More', ic: '&#x2630;' }
+    };
+    if (isRole('Admin')) return [all.pending, all.today, all.loading, all.history, all.stats, all.more];
+    if (isRole('Driver')) return [all.today, all.loading, all.pending, all.history, all.more];
+    return [all.pending, all.history, all.more];
+  }
+  function buildTabs() {
+    $('tabs').innerHTML = tabsFor().map(function (t) {
+      return '<button data-tab="' + t.id + '"><span class="ic">' + t.ic + '</span>' + t.label + '</button>';
+    }).join('');
+  }
+  function go(tab) {
+    S.tab = tab; S.selected = {};
+    Array.prototype.forEach.call($('tabs').children, function (b) { b.classList.toggle('on', b.getAttribute('data-tab') === tab); });
+    ({ pending: renderPending, today: renderToday, loading: renderLoading, history: renderHistory, stats: renderStats, more: renderMore }[tab])();
+    window.scrollTo(0, 0);
+  }
+
+  /* ---------------- Delivery card ---------------- */
+  function card(d, o) {
+    o = o || {};
+    var waited = daysSince(d.dateAdded);
+    var late = (d.status === 'Pending' || d.status === 'Scheduled') && waited !== null && waited > 2;
+    var h = '<div class="card" data-id="' + esc(d.id) + '">';
+    if (o.check) h += '<input type="checkbox" class="sel" data-id="' + esc(d.id) + '"' + (S.selected[d.id] ? ' checked' : '') + '>';
+    if (o.stop) h += '<div class="stop">' + esc(d.stop || '–') + '</div>';
+    h += '<div class="main"><div class="title">' + esc(d.model) + ' · ' + esc(d.color) + '</div>' +
+      '<div class="sub">' + esc(d.chassis) + ' &nbsp;|&nbsp; ' + esc(d.from) + ' &rarr; <b>' + esc(d.to) + '</b></div>' +
+      '<div class="sub"><span class="badge ' + esc(d.status) + '">' + esc(d.status) + '</span> ' +
+      (late ? '<span class="badge late">waiting ' + waited + ' days</span> ' : '') +
+      'added ' + esc(d.dateAdded) + (d.driver ? ' · driver ' + esc(personName(d.driver)) : '') +
+      (d.deliveryDate && d.status === 'Delivered' ? ' · delivered ' + esc(d.deliveredAt || d.deliveryDate) : '') + '</div>' +
+      (d.remark ? '<div class="sub">' + esc(d.remark) + '</div>' : '') +
+      (d.cancelReason ? '<div class="sub">Cancelled: ' + esc(d.cancelReason) + '</div>' : '');
+    if (o.actions) h += '<div class="actions">' + o.actions + '</div>';
+    return h + '</div></div>';
+  }
+  function byId(id) { for (var i = 0; i < S.deliveries.length; i++) if (S.deliveries[i].id === id) return S.deliveries[i]; return null; }
+
+  /* ---------------- Pending ---------------- */
+  function renderPending() {
+    var list = S.deliveries.filter(function (d) { return d.status === 'Pending'; });
+    if (S.mineOnly) list = list.filter(function (d) { return d.salesman === S.user.email; });
+    var branches = {};
+    list.forEach(function (d) { branches[d.to] = (branches[d.to] || 0) + 1; });
+    var shown = S.pendingFilter === 'ALL' ? list : list.filter(function (d) { return d.to === S.pendingFilter; });
+    shown.sort(function (a, b) { return a.to.localeCompare(b.to) || a.dateAdded.localeCompare(b.dateAdded); });
+
+    var h = '<div class="toolbar"><div class="grow"><b>' + list.length + '</b> waiting for delivery</div>';
+    if (isRole('Admin', 'Salesman')) h += '<button class="btn primary small" id="newBtn">+ New</button>';
+    h += '</div>';
+    if (isRole('Salesman', 'Admin')) h += '<div class="chips"><span class="chip ' + (S.mineOnly ? 'on' : '') + '" id="mineChip">Only mine</span></div>';
+    h += '<div class="chips"><span class="chip ' + (S.pendingFilter === 'ALL' ? 'on' : '') + '" data-f="ALL">All (' + list.length + ')</span>' +
+      Object.keys(branches).sort().map(function (b) {
+        return '<span class="chip ' + (S.pendingFilter === b ? 'on' : '') + '" data-f="' + esc(b) + '">' + esc(b) + ' (' + branches[b] + ')</span>';
+      }).join('') + '</div>';
+
+    h += '<div class="chips"><span class="chip ' + (S.pendingView !== 'cards' ? 'on' : '') + '" data-pv="table">&#x2630; Table</span>' +
+      '<span class="chip ' + (S.pendingView === 'cards' ? 'on' : '') + '" data-pv="cards">&#x25A6; Cards</span></div>';
+    if (!shown.length) h += '<div class="empty">Nothing pending here.</div>';
+    var groups = [], byTo = {};
+    shown.forEach(function (d) { if (!byTo[d.to]) { byTo[d.to] = []; groups.push(d.to); } byTo[d.to].push(d); });
+    if (S.pendingView === 'cards') {
+      groups.forEach(function (g) {
+        h += '<h2>To ' + esc(g) + ' <span class="count">(' + byTo[g].length + ')</span></h2>';
+        byTo[g].forEach(function (d) { h += card(d, { check: isRole('Admin'), actions: pendingActions(d) }); });
+      });
+    } else {
+      groups.forEach(function (g) {
+        var items = byTo[g], all = items.every(function (d) { return S.selected[d.id]; });
+        h += '<div class="grp">' +
+          (isRole('Admin') ? '<input type="checkbox" class="selgrp" data-to="' + esc(g) + '"' + (all ? ' checked' : '') + ' aria-label="Select all to ' + esc(g) + '">' : '') +
+          '<span>To <b>' + esc(g) + '</b></span><span class="gcount">' + items.length + '</span></div>' +
+          '<div class="tscroll"><table class="ptable fixed"><colgroup>' + (isRole('Admin') ? '<col style="width:34px">' : '') +
+          '<col style="width:70px"><col style="width:104px"><col style="width:92px"><col style="width:78px"><col style="width:52px"><col></colgroup><thead><tr>' + (isRole('Admin') ? '<th></th>' : '') +
+          '<th>Date</th><th>Chassis/Plate</th><th>Model</th><th>Colour</th><th>From</th><th>Remark</th></tr></thead><tbody>';
+        items.forEach(function (d) {
+          var w = daysSince(d.dateAdded);
+          h += '<tr data-row="' + esc(d.id) + '"' + (S.selected[d.id] ? ' class="picked"' : '') + '>' +
+            (isRole('Admin') ? '<td class="ck"><input type="checkbox" class="sel" data-id="' + esc(d.id) + '"' + (S.selected[d.id] ? ' checked' : '') + '></td>' : '') +
+            '<td class="nowrap">' + esc(shortDate(d.dateAdded)) + (w !== null && w > 2 ? ' <span class="late-dot" title="waiting ' + w + ' days">' + w + 'd</span>' : '') + '</td>' +
+            '<td class="nowrap mono">' + esc(d.chassis) + '</td><td class="nowrap">' + esc(d.model) + '</td><td class="nowrap">' + esc(d.color) + '</td>' +
+            '<td>' + esc(d.from) + '</td><td class="rmk">' + esc(d.remark) + '</td></tr>';
+        });
+        h += '</tbody></table></div>';
+      });
+    }
+    if (isRole('Admin')) h += '<div class="stickybar"><button class="btn primary" id="schedBtn" disabled>Add selected to today</button></div>';
+    $('view').innerHTML = h;
+    updateSchedBtn();
+  }
+  function pendingActions(d) {
+    var acts = '';
+    if (isRole('Admin') || d.salesman === S.user.email) acts += '<button class="btn small" data-act="edit" data-id="' + esc(d.id) + '">Edit</button>';
+    if (isRole('Admin')) acts += '<button class="btn small danger" data-act="cancel" data-id="' + esc(d.id) + '">Cancel</button>';
+    return acts;
+  }
+  function shortDate(iso) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
+    return m ? m[3] + '/' + m[2] : iso;
+  }
+  function updateSchedBtn() {
+    var n = Object.keys(S.selected).length, b = $('schedBtn');
+    if (b) { b.disabled = !n; b.textContent = n ? 'Add ' + n + ' to today' : 'Select deliveries to add to today'; }
+  }
+
+  function deliveryForm(d) {
+    d = d || {};
+    var L = S.lists;
+    var canScan = 'BarcodeDetector' in window;
+    openModal('<h3>' + (d.id ? 'Edit delivery' : 'New delivery') + '</h3>' +
+      '<label>Motor model<select id="fModel">' + opts(L.models, d.model, 'Choose model') + '</select></label>' +
+      '<label>Colour<select id="fColor">' + opts(L.colors, d.color, 'Choose colour') + '</select></label>' +
+      '<label for="fChassis">Chassis / plate no.</label><div class="row"><input id="fChassis" value="' + esc(d.chassis || '') + '" autocapitalize="characters">' +
+      (canScan ? '<label class="btn" style="flex:0 0 auto;margin:4px 0 0;color:inherit">Scan<input id="fScan" type="file" accept="image/*" capture="environment" class="hidden"></label>' : '') +
+      '</div>' +
+      '<div class="row"><label>From<select id="fFrom">' + opts(L.branches, d.from || (S.user.branch !== 'All' ? S.user.branch : ''), 'From') + '</select></label>' +
+      '<label>To<select id="fTo">' + opts(L.branches, d.to, 'To') + '</select></label></div>' +
+      '<label>Remark<textarea id="fRemark" maxlength="500">' + esc(d.remark || '') + '</textarea></label>' +
+      '<p class="muted" style="font-size:12px">Model or colour missing? Ask the admin to add it to the "Lists" tab of the sheet.</p>' +
+      '<div class="foot"><button class="btn" data-close>Close</button><button class="btn primary" id="fSave">Save</button></div>');
+    if (canScan) $('fScan').onchange = function (e) { scanBarcode(e.target.files[0]); };
+    $('fSave').onclick = function () {
+      var p = { id: d.id, model: $('fModel').value, color: $('fColor').value, chassis: $('fChassis').value,
+                from: $('fFrom').value, to: $('fTo').value, remark: $('fRemark').value };
+      if (!p.model || !p.color || !p.chassis.trim() || !p.from || !p.to) { toast('Fill in model, colour, chassis, from and to.', true); return; }
+      if (p.from === p.to) { toast('From and To cannot be the same branch.', true); return; }
+      call(d.id ? 'updateDelivery' : 'addDelivery', p).then(function () { closeModal(); toast('Saved'); load(true); });
+    };
+  }
+  function scanBarcode(file) {
+    if (!file) return;
+    var img = new Image();
+    img.onload = function () {
+      new window.BarcodeDetector().detect(img).then(function (codes) {
+        URL.revokeObjectURL(img.src);
+        if (codes && codes.length) { $('fChassis').value = codes[0].rawValue.trim().toUpperCase(); toast('Scanned'); }
+        else toast('No barcode found. Try again closer, or type it.', true);
+      }).catch(function () { toast('Could not scan. Please type it.', true); });
+    };
+    img.src = URL.createObjectURL(file);
+  }
+
+  function cancelForm(d) {
+    openModal('<h3>Cancel delivery</h3><p>' + esc(d.model + ' ' + d.color + ' · ' + d.chassis) + '</p>' +
+      '<label>Reason<textarea id="cReason" maxlength="300"></textarea></label>' +
+      '<div class="foot"><button class="btn" data-close>Back</button><button class="btn primary" id="cGo">Cancel delivery</button></div>');
+    $('cGo').onclick = function () {
+      var r = $('cReason').value.trim();
+      if (!r) { toast('Give a reason.', true); return; }
+      call('cancelDelivery', { id: d.id, reason: r }).then(function () { closeModal(); toast('Cancelled'); load(true); });
+    };
+  }
+
+  function scheduleForm() {
+    var ids = Object.keys(S.selected);
+    var items = ids.map(byId).filter(Boolean);
+    items.sort(function (a, b) { return a.to.localeCompare(b.to); });
+    var drivers = S.people.filter(function (p) { return p.role === 'Driver' || p.role === 'Admin'; })
+      .map(function (p) { return { value: p.email, label: p.name + (p.role === 'Admin' ? ' (admin)' : '') }; });
+    var stopOf = {}, n = 0, h = '';
+    items.forEach(function (d) { if (!stopOf[d.to]) stopOf[d.to] = ++n; });
+    items.forEach(function (d) {
+      h += '<div class="row" style="align-items:center;margin-top:8px"><div style="flex:3">' + esc(d.model + ' ' + d.color) +
+        '<div class="muted" style="font-size:12px">' + esc(d.chassis) + ' → ' + esc(d.to) + '</div></div>' +
+        '<input style="flex:1" class="stopIn" data-id="' + esc(d.id) + '" inputmode="numeric" value="' + stopOf[d.to] + '"></div>';
+    });
+    openModal('<h3>Add ' + items.length + ' to today</h3>' +
+      '<label>Driver<select id="sDriver">' + opts(drivers, '', 'Choose driver') + '</select></label>' +
+      '<p class="muted" style="font-size:12px;margin:10px 0 0">Stop number = delivery order (1 = first stop). Bikes for the last stop are loaded first.</p>' + h +
+      '<div class="foot"><button class="btn" data-close>Back</button><button class="btn primary" id="sGo">Schedule</button></div>');
+    $('sGo').onclick = function () {
+      var driver = $('sDriver').value;
+      if (!driver) { toast('Choose a driver.', true); return; }
+      var stops = {}, bad = false;
+      Array.prototype.forEach.call(document.querySelectorAll('.stopIn'), function (i) {
+        var v = i.value.trim(); if (v && !/^\d{1,3}$/.test(v)) bad = true; stops[i.getAttribute('data-id')] = v;
+      });
+      if (bad) { toast('Stop numbers must be whole numbers.', true); return; }
+      call('scheduleToday', { ids: ids, driver: driver, stops: stops }).then(function () { closeModal(); toast('Added to today'); load(true); });
+    };
+  }
+
+  /* ---------------- Today ---------------- */
+  function todayList() {
+    var list = S.deliveries.filter(function (d) { return d.status === 'Scheduled' || d.status === 'In Transit'; });
+    if (isRole('Driver')) list = list.filter(function (d) { return !d.driver || d.driver === S.user.email; });
+    return list.sort(function (a, b) { return (Number(a.stop) || 999) - (Number(b.stop) || 999) || a.to.localeCompare(b.to); });
+  }
+  function renderToday() {
+    var list = todayList();
+    var sched = list.filter(function (d) { return d.status === 'Scheduled'; });
+    var transit = list.filter(function (d) { return d.status === 'In Transit'; });
+    var doneToday = S.deliveries.filter(function (d) {
+      return d.status === 'Delivered' && d.deliveryDate === S.today && (!isRole('Driver') || d.driver === S.user.email);
+    });
+    var h = '<div class="tiles"><div class="tile"><div class="v">' + sched.length + '</div><div class="l">Scheduled</div></div>' +
+      '<div class="tile"><div class="v">' + transit.length + '</div><div class="l">On the lorry</div></div>' +
+      '<div class="tile"><div class="v">' + doneToday.length + '</div><div class="l">Delivered today</div></div></div>';
+    if (!list.length) h += '<div class="empty">No jobs right now.</div>';
+    if (transit.length) {
+      h += '<h2>On the lorry <span class="count">(' + transit.length + ')</span></h2>';
+      transit.forEach(function (d) {
+        h += card(d, { stop: true, actions: '<button class="btn ok small" data-act="deliver" data-id="' + esc(d.id) + '">Deliver with proof</button>' });
+      });
+    }
+    if (sched.length) {
+      h += '<h2>Scheduled <span class="count">(' + sched.length + ')</span></h2>';
+      sched.forEach(function (d) {
+        var a = '<button class="btn small" data-act="deliver" data-id="' + esc(d.id) + '">Deliver with proof</button>';
+        if (isRole('Admin')) a += '<button class="btn small danger" data-act="unschedule" data-id="' + esc(d.id) + '">Remove from today</button>';
+        h += card(d, { stop: true, actions: a });
+      });
+      if (isRole('Driver', 'Admin')) h += '<div class="stickybar"><button class="btn primary" id="tripBtn">Start trip (' + sched.length + ' bikes loaded)</button></div>';
+    }
+    if (doneToday.length) {
+      h += '<h2>Delivered today <span class="count">(' + doneToday.length + ')</span></h2>';
+      doneToday.forEach(function (d) { h += card(d, { actions: '<button class="btn small" data-act="view" data-id="' + esc(d.id) + '">View proof</button>' }); });
+    }
+    $('view').innerHTML = h;
+  }
+
+  function renderLoading() {
+    var list = todayList().filter(function (d) { return d.status === 'Scheduled'; });
+    list.sort(function (a, b) { return (Number(b.stop) || 0) - (Number(a.stop) || 0); });
+    var h = '<div class="toolbar"><div class="grow"><b>Loading order</b> — load from the top. The last stop goes in first.</div></div>';
+    if (!list.length) h += '<div class="empty">Nothing scheduled to load.</div>';
+    list.forEach(function (d) { h += card(d, { stop: true }); });
+    $('view').innerHTML = h;
+  }
+
+  /* ---------------- Proof of delivery ---------------- */
+  function deliverForm(d) {
+    var P = { photo: '', lat: '', lng: '' };
+    openModal('<h3>Proof of delivery</h3><p>' + esc(d.model + ' ' + d.color + ' · ' + d.chassis + ' → ' + d.to) + '</p>' +
+      '<label>1. Photo of the bike at the branch</label>' +
+      '<label class="btn block" style="margin-top:6px">Take photo<input id="pPhoto" type="file" accept="image/*" capture="environment" class="hidden"></label>' +
+      '<img id="pPrev" class="photo-preview hidden" alt="Proof photo preview">' +
+      '<label>2. Recipient signature <a href="#" id="pClear" style="float:right">Clear</a></label>' +
+      '<canvas id="pSig" class="sig"></canvas>' +
+      '<div id="pGps" class="gps">3. Getting your location…</div>' +
+      '<div id="pGpsNoteWrap" class="hidden"><label>Location not available — reason<input id="pGpsNote" maxlength="200"></label></div>' +
+      '<div class="foot"><button class="btn" data-close>Back</button><button class="btn ok" id="pGo">Confirm delivered</button></div>');
+    var pad = signaturePad($('pSig'));
+    $('pClear').onclick = function (e) { e.preventDefault(); pad.clear(); };
+    $('pPhoto').onchange = function (e) {
+      var f = e.target.files[0]; if (!f) return;
+      resizeImage(f, 1280, 0.72).then(function (url) { P.photo = url; $('pPrev').src = url; $('pPrev').classList.remove('hidden'); })
+        .catch(function () { toast('Could not read the photo. Try again.', true); });
+    };
+    getLocation(function (pos) {
+      if (pos) { P.lat = pos.lat; P.lng = pos.lng; $('pGps').textContent = '3. Location captured (±' + Math.round(pos.acc) + ' m)'; $('pGps').className = 'gps ok'; }
+      else { $('pGps').textContent = '3. Could not get location.'; $('pGps').className = 'gps bad'; $('pGpsNoteWrap').classList.remove('hidden'); }
+    });
+    $('pGo').onclick = function () {
+      if (!P.photo) { toast('Take the proof photo first.', true); return; }
+      if (!pad.hasInk()) { toast('Get the recipient to sign.', true); return; }
+      var note = $('pGpsNote') ? $('pGpsNote').value.trim() : '';
+      if (P.lat === '' && !note) { toast('Location missing — write the reason.', true); return; }
+      call('deliver', { id: d.id, photo: P.photo, signature: pad.toDataURL(), lat: P.lat, lng: P.lng, gpsNote: note })
+        .then(function () { closeModal(); toast('Delivered. Salesman notified.'); load(true); });
+    };
+  }
+  function getLocation(cb) {
+    if (!navigator.geolocation) return cb(null);
+    navigator.geolocation.getCurrentPosition(function (p) { cb({ lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy }); },
+      function () { cb(null); }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
+  }
+  function resizeImage(file, max, q) {
+    return new Promise(function (resolve, reject) {
+      var img = new Image();
+      img.onload = function () {
+        var s = Math.min(1, max / Math.max(img.width, img.height));
+        var c = document.createElement('canvas'); c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(img.src); resolve(c.toDataURL('image/jpeg', q));
+      };
+      img.onerror = reject;
+      img.src = URL.createObjectURL(file);
+    });
+  }
+  function signaturePad(canvas) {
+    var ratio = Math.max(window.devicePixelRatio || 1, 1), ink = false, drawing = false, last = null;
+    canvas.width = canvas.offsetWidth * ratio; canvas.height = canvas.offsetHeight * ratio;
+    var ctx = canvas.getContext('2d');
+    function blank() { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height); ink = false; }
+    blank();
+    ctx.lineWidth = 2.5 * ratio; ctx.lineCap = 'round'; ctx.strokeStyle = '#111';
+    function pt(e) { var r = canvas.getBoundingClientRect(); return { x: (e.clientX - r.left) * ratio, y: (e.clientY - r.top) * ratio }; }
+    canvas.addEventListener('pointerdown', function (e) { drawing = true; last = pt(e); canvas.setPointerCapture(e.pointerId); });
+    canvas.addEventListener('pointermove', function (e) {
+      if (!drawing) return; var p = pt(e);
+      ctx.beginPath(); ctx.moveTo(last.x, last.y); ctx.lineTo(p.x, p.y); ctx.stroke(); last = p; ink = true;
+    });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (ev) { canvas.addEventListener(ev, function () { drawing = false; }); });
+    return { clear: blank, hasInk: function () { return ink; }, toDataURL: function () { return canvas.toDataURL('image/png'); } };
+  }
+
+  function viewDelivery(d, extra) {
+    openModal('<h3>' + esc(d.model + ' · ' + d.color) + '</h3>' +
+      '<div class="detail-grid">' +
+      '<div class="k">Chassis/plate</div><div>' + esc(d.chassis) + '</div>' +
+      '<div class="k">Route</div><div>' + esc(d.from) + ' → ' + esc(d.to) + '</div>' +
+      '<div class="k">Status</div><div><span class="badge ' + esc(d.status) + '">' + esc(d.status) + '</span></div>' +
+      '<div class="k">Added</div><div>' + esc(d.dateAdded) + ' by ' + esc(personName(d.salesman)) + '</div>' +
+      (d.driver ? '<div class="k">Driver</div><div>' + esc(personName(d.driver)) + '</div>' : '') +
+      (d.tripStartedAt ? '<div class="k">Trip started</div><div>' + esc(d.tripStartedAt) + '</div>' : '') +
+      (d.deliveryDate ? '<div class="k">Delivered</div><div>' + esc(d.deliveredAt || d.deliveryDate) + '</div>' : '') +
+      (d.location ? '<div class="k">Location</div><div><a target="_blank" rel="noopener" href="https://maps.google.com/?q=' + encodeURIComponent(d.location) + '">' + esc(d.location) + '</a></div>' : '') +
+      (d.remark ? '<div class="k">Remark</div><div>' + esc(d.remark) + '</div>' : '') +
+      (d.cancelReason ? '<div class="k">Cancel reason</div><div>' + esc(d.cancelReason) + '</div>' : '') +
+      '</div>' +
+      (d.hasPhoto ? '<img id="vPhoto" class="proof" alt="Proof photo">' : '') +
+      (d.hasSig ? '<img id="vSig" class="proof" alt="Signature">' : '') +
+      (!d.hasPhoto && !d.hasSig && d.status === 'Delivered' ? '<p class="muted">No proof saved for this delivery.</p>' : '') +
+      '<div class="foot"><button class="btn" data-close>Close</button>' + (extra || '') + '</div>');
+    if (d.hasPhoto) call('getImage', { id: d.id, kind: 'photo' }, true).then(function (r) { if ($('vPhoto')) $('vPhoto').src = r.dataUrl; });
+    if (d.hasSig) call('getImage', { id: d.id, kind: 'signature' }, true).then(function (r) { if ($('vSig')) $('vSig').src = r.dataUrl; });
+  }
+
+  /* ---------------- History ---------------- */
+  var H = { q: '', from: '', to: '', items: null, total: 0 };
+  function renderHistory() {
+    if (!H.from) { H.to = S.today; H.from = shiftDate(S.today, -30); }
+    var h = '<div class="toolbar"><input id="hQ" class="grow" placeholder="Search chassis, model, branch" value="' + esc(H.q) + '"></div>' +
+      '<div class="row"><label>From<input id="hFrom" type="date" value="' + esc(H.from) + '"></label>' +
+      '<label>To<input id="hTo" type="date" value="' + esc(H.to) + '"></label></div>' +
+      '<button class="btn primary block" id="hGo">Search</button><div id="hRes" style="margin-top:12px"></div>';
+    $('view').innerHTML = h;
+    if (H.items) drawHistory(); else searchHistory();
+  }
+  function searchHistory() {
+    H.q = $('hQ').value.trim(); H.from = $('hFrom').value; H.to = $('hTo').value;
+    call('history', { q: H.q, from: H.from, to: H.to }).then(function (r) { H.items = r.items; H.total = r.total; drawHistory(); });
+  }
+  function drawHistory() {
+    var h = '<div class="muted" style="margin-bottom:8px">' + H.total + ' found' + (H.total > H.items.length ? ' (showing ' + H.items.length + ')' : '') + '</div>';
+    H.items.forEach(function (d) { h += card(d, { actions: '<button class="btn small" data-act="viewh" data-id="' + esc(d.id) + '">Details</button>' }); });
+    if (!H.items.length) h += '<div class="empty">No deliveries found.</div>';
+    $('hRes').innerHTML = h;
+  }
+  function shiftDate(iso, days) { return new Date(Date.parse(iso + 'T00:00:00Z') + days * 864e5).toISOString().slice(0, 10); }
+
+  /* ---------------- Stats ---------------- */
+  function renderStats(month) {
+    month = month || S.today.slice(0, 7);
+    $('view').innerHTML = '<div class="toolbar"><label class="grow">Month<input id="stMonth" type="month" value="' + esc(month) + '"></label></div><div id="stRes"></div>';
+    $('stMonth').onchange = function () { renderStats(this.value); };
+    call('stats', { month: month }).then(function (s) {
+      var bars = function (arr) {
+        var max = Math.max.apply(null, arr.map(function (x) { return x.n; }).concat([1]));
+        return '<div class="bars">' + arr.map(function (x) {
+          return '<div class="bar-row"><div class="k">' + esc(x.key) + '</div><div class="track"><div class="fill" style="width:' + (100 * x.n / max) + '%"></div></div><div class="n">' + x.n + '</div></div>';
+        }).join('') + '</div>';
+      };
+      var aging = Object.keys(s.aging).map(function (k) { return { key: k, n: s.aging[k] }; });
+      $('stRes').innerHTML =
+        '<div class="tiles"><div class="tile"><div class="v">' + s.delivered + '</div><div class="l">Delivered in ' + esc(s.month) + '</div></div>' +
+        '<div class="tile"><div class="v">' + (s.avgLeadDays === null ? '–' : s.avgLeadDays) + '</div><div class="l">Avg days, added → delivered</div></div>' +
+        '<div class="tile"><div class="v">' + s.open + '</div><div class="l">Open now</div></div>' +
+        '<div class="tile"><div class="v">' + (s.delivered ? Math.round(100 * s.withProof / s.delivered) + '%' : '–') + '</div><div class="l">Delivered with photo + signature</div></div></div>' +
+        driverTables(s.drivers, s.month) +
+        '<h2>Open deliveries by waiting time</h2>' + bars(aging) +
+        '<h2>Delivered to branch</h2>' + (s.byTo.length ? bars(s.byTo) : '<div class="empty">None this month.</div>') +
+        '<h2>Delivered from branch</h2>' + (s.byFrom.length ? bars(s.byFrom) : '<div class="empty">None this month.</div>') +
+        '<h2>Top models</h2>' + (s.byModel.length ? bars(s.byModel) : '<div class="empty">None this month.</div>');
+    });
+  }
+
+  function monthLabel(ym) {
+    var n = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    return n[Number(ym.slice(5, 7)) - 1] + ' ' + ym.slice(2, 4);
+  }
+  function driverTables(dr, month) {
+    if (!dr || !dr.rows.length) return '<h2>Jobs by driver</h2><div class="empty">No delivered jobs in the last 6 months.</div>';
+    var cur = dr.rows.filter(function (r) { return r.jobs > 0; });
+    var h = '<h2>Jobs by driver — ' + esc(monthLabel(month)) + '</h2>';
+    if (!cur.length) h += '<div class="empty">No delivered jobs this month.</div>';
+    else {
+      h += '<div class="tscroll"><table class="ptable stat"><thead><tr><th>Driver</th><th class="num">Jobs</th><th class="num">Days worked</th>' +
+        '<th class="num">Jobs / day</th><th class="num">With proof</th><th class="num">Avg wait (days)</th><th>Branches</th></tr></thead><tbody>';
+      var tot = { jobs: 0, proof: 0 };
+      cur.forEach(function (r) {
+        tot.jobs += r.jobs; tot.proof += r.proof;
+        h += '<tr><td class="nowrap"><b>' + esc(r.driver) + '</b></td><td class="num"><b>' + r.jobs + '</b></td><td class="num">' + r.days + '</td>' +
+          '<td class="num">' + r.perDay + '</td><td class="num">' + Math.round(100 * r.proof / r.jobs) + '%</td>' +
+          '<td class="num">' + (r.avgLeadDays === null ? '–' : r.avgLeadDays) + '</td><td class="rmk">' + esc(r.branches.join(', ')) + '</td></tr>';
+      });
+      h += '<tr class="total"><td>Total</td><td class="num">' + tot.jobs + '</td><td></td><td></td><td class="num">' +
+        Math.round(100 * tot.proof / tot.jobs) + '%</td><td></td><td></td></tr></tbody></table></div>';
+    }
+    h += '<h2>Driver trend — last 6 months</h2><div class="tscroll"><table class="ptable stat"><thead><tr><th>Driver</th>' +
+      dr.months.map(function (m) { return '<th class="num">' + esc(monthLabel(m)) + '</th>'; }).join('') + '<th class="num">Total</th></tr></thead><tbody>';
+    var colTot = dr.months.map(function () { return 0; });
+    dr.rows.forEach(function (r) {
+      var sum = 0;
+      h += '<tr><td class="nowrap">' + esc(r.driver) + '</td>' + r.trend.map(function (n, i) {
+        sum += n; colTot[i] += n;
+        return '<td class="num' + (i === r.trend.length - 1 ? ' cur' : '') + '">' + (n || '·') + '</td>';
+      }).join('') + '<td class="num"><b>' + sum + '</b></td></tr>';
+    });
+    h += '<tr class="total"><td>Total</td>' + colTot.map(function (n) { return '<td class="num">' + n + '</td>'; }).join('') +
+      '<td class="num">' + colTot.reduce(function (a, b) { return a + b; }, 0) + '</td></tr></tbody></table></div>';
+    if (dr.rows.some(function (r) { return !r.email; }))
+      h += '<p class="muted" style="font-size:12px">"Not recorded" = deliveries made in AppSheet, which never saved the driver. From now on every job in this app records its driver.</p>';
+    return h;
+  }
+
+  /* ---------------- More: notes, users, account ---------------- */
+  function renderMore() {
+    var h = '<h2>Ad-hoc tasks</h2><div class="row"><input id="nText" placeholder="New task, e.g. collect GB plate at JPJ"><button class="btn primary" id="nAdd" style="flex:0 0 auto">Add</button></div>';
+    S.notes.forEach(function (n) {
+      h += '<div class="card"><div class="main"><div class="title" style="' + (n.status === 'Done' ? 'text-decoration:line-through;opacity:.6' : '') + '">' + esc(n.text) + '</div>' +
+        '<div class="sub">' + esc(n.date) + (n.assignedTo ? ' · ' + esc(n.assignedTo) : '') + '</div></div>' +
+        '<button class="btn small" data-note="' + esc(n.id) + '" data-status="' + (n.status === 'Done' ? 'Open' : 'Done') + '">' + (n.status === 'Done' ? 'Reopen' : 'Done') + '</button></div>';
+    });
+    if (!S.notes.length) h += '<div class="empty">No tasks.</div>';
+    if (isRole('Admin')) h += '<h2>Users</h2><div id="uList" class="muted">Loading…</div><button class="btn block" id="uAdd">+ Add user</button>';
+    h += '<h2>My account</h2><div class="card"><div class="main"><div class="title">' + esc(S.user.name) + '</div><div class="sub">' + esc(S.user.email) + ' · ' + esc(S.user.role) + ' · ' + esc(S.user.branch) + '</div></div></div>' +
+      '<button class="btn block" id="myPin">Change my PIN</button><button class="btn block danger" id="logoutBtn">Sign out</button>';
+    $('view').innerHTML = h;
+    if (isRole('Admin')) loadUsers();
+  }
+  function loadUsers() {
+    call('listUsers', {}, true).then(function (us) {
+      S._users = us;
+      $('uList').innerHTML = us.map(function (u) {
+        return '<div class="card"><div class="main"><div class="title">' + esc(u.name || u.email) + (u.active ? '' : ' <span class="badge Cancelled">inactive</span>') + '</div>' +
+          '<div class="sub">' + esc(u.email) + ' · ' + esc(u.role || 'no role') + ' · ' + esc(u.branch) + (u.hasPin ? '' : ' · <b style="color:#b91c1c">no PIN</b>') + '</div>' +
+          '<div class="actions"><button class="btn small" data-user="' + esc(u.email) + '">Edit</button><button class="btn small" data-pin="' + esc(u.email) + '">Set PIN</button></div></div></div>';
+      }).join('');
+    });
+  }
+  function userForm(u) {
+    var isNew = !u; u = u || { active: true };
+    var branches = ['All'].concat(S.lists.branches);
+    openModal('<h3>' + (isNew ? 'Add user' : 'Edit user') + '</h3>' +
+      '<label>Email<input id="uEmail" type="email" value="' + esc(u.email || '') + '"' + (isNew ? '' : ' disabled') + '></label>' +
+      '<label>Name<input id="uName" value="' + esc(u.name || '') + '"></label>' +
+      '<div class="row"><label>Role<select id="uRole">' + opts(['Admin', 'Salesman', 'Driver'], u.role, 'Role') + '</select></label>' +
+      '<label>Branch<select id="uBranch">' + opts(branches, u.branch, 'Branch') + '</select></label></div>' +
+      '<label><input type="checkbox" id="uActive" style="width:auto"' + (u.active ? ' checked' : '') + '> Active (can sign in)</label>' +
+      '<div class="foot"><button class="btn" data-close>Close</button><button class="btn primary" id="uSave">Save</button></div>');
+    $('uSave').onclick = function () {
+      call('saveUser', { isNew: isNew, email: $('uEmail').value, name: $('uName').value, role: $('uRole').value, branch: $('uBranch').value, active: $('uActive').checked })
+        .then(function () { closeModal(); toast('User saved' + (isNew ? ' — now set their PIN' : '')); loadUsers(); });
+    };
+  }
+  function pinForm(email) {
+    openModal('<h3>Set PIN</h3><p>' + esc(email) + '</p><label>New PIN (4–8 digits)<input id="pinNew" inputmode="numeric" maxlength="8"></label>' +
+      '<p class="muted" style="font-size:12px">Tell the user their PIN privately. They can change it under More → Change my PIN.</p>' +
+      '<div class="foot"><button class="btn" data-close>Close</button><button class="btn primary" id="pinGo">Save PIN</button></div>');
+    $('pinGo').onclick = function () {
+      var pin = $('pinNew').value.trim();
+      if (!/^\d{4,8}$/.test(pin)) { toast('PIN must be 4 to 8 digits.', true); return; }
+      call('setPin', { email: email, pin: pin }).then(function () { closeModal(); toast('PIN saved'); loadUsers(); });
+    };
+  }
+  function myPinForm() {
+    openModal('<h3>Change my PIN</h3><label>Current PIN<input id="mpOld" type="password" inputmode="numeric" maxlength="8"></label>' +
+      '<label>New PIN (4–8 digits)<input id="mpNew" type="password" inputmode="numeric" maxlength="8"></label>' +
+      '<div class="foot"><button class="btn" data-close>Close</button><button class="btn primary" id="mpGo">Save</button></div>');
+    $('mpGo').onclick = function () {
+      var n = $('mpNew').value.trim();
+      if (!/^\d{4,8}$/.test(n)) { toast('PIN must be 4 to 8 digits.', true); return; }
+      call('changeMyPin', { oldPin: $('mpOld').value.trim(), newPin: n }).then(function () { closeModal(); toast('PIN changed'); });
+    };
+  }
+
+  /* ---------------- Modal ---------------- */
+  function openModal(html) { $('modalBody').innerHTML = html; $('modal').classList.remove('hidden'); }
+  function closeModal() { $('modal').classList.add('hidden'); $('modalBody').innerHTML = ''; }
+
+  /* ---------------- Events (delegated) ---------------- */
+  document.addEventListener('click', function (e) {
+    var t = e.target;
+    if (t.closest('[data-close]') || t === $('modal')) { closeModal(); return; }
+    var tabBtn = t.closest('#tabs button'); if (tabBtn) { H.items = null; go(tabBtn.getAttribute('data-tab')); return; }
+    if (t.id === 'loginBtn') return doLogin();
+    if (t.id === 'ownerBtn') return ownerSave();
+    if (t.id === 'refreshBtn') return load(true);
+    if (t.id === 'newBtn') return deliveryForm();
+    if (t.id === 'schedBtn') return scheduleForm();
+    if (t.id === 'hGo') return searchHistory();
+    if (t.id === 'mineChip') { S.mineOnly = !S.mineOnly; return renderPending(); }
+    if (t.id === 'myPin') return myPinForm();
+    if (t.id === 'logoutBtn') return logout(false);
+    if (t.id === 'uAdd') return userForm(null);
+    if (t.id === 'nAdd') {
+      var txt = $('nText').value.trim(); if (!txt) return;
+      return call('addNote', { text: txt }).then(function () { load(true); });
+    }
+    if (t.id === 'tripBtn') {
+      var ids = todayList().filter(function (d) { return d.status === 'Scheduled'; }).map(function (d) { return d.id; });
+      if (!window.confirm('Start trip with ' + ids.length + ' bikes on the lorry?')) return;
+      return call('startTrip', { ids: ids }).then(function () { toast('Trip started'); load(true); });
+    }
+    var chip = t.closest('[data-f]'); if (chip) { S.pendingFilter = chip.getAttribute('data-f'); return renderPending(); }
+    var pv = t.closest('[data-pv]'); if (pv) { S.pendingView = pv.getAttribute('data-pv'); store.set('ck_pv', S.pendingView); return renderPending(); }
+    var tr = t.closest('tr[data-row]');
+    if (tr && !t.closest('td.ck')) { var pd = byId(tr.getAttribute('data-row')); if (pd) return viewDelivery(pd, pendingActions(pd)); }
+    var note = t.closest('[data-note]');
+    if (note) return call('setNoteStatus', { id: note.getAttribute('data-note'), status: note.getAttribute('data-status') }).then(function () { load(true); });
+    var ub = t.closest('[data-user]');
+    if (ub) { var em = ub.getAttribute('data-user'); return userForm((S._users || []).filter(function (u) { return u.email === em; })[0]); }
+    var pb = t.closest('[data-pin]'); if (pb) return pinForm(pb.getAttribute('data-pin'));
+    var act = t.closest('[data-act]');
+    if (act) {
+      var id = act.getAttribute('data-id'), a = act.getAttribute('data-act');
+      var d = a === 'viewh' ? (H.items || []).filter(function (x) { return x.id === id; })[0] : byId(id);
+      if (!d) return;
+      if (a === 'edit') return deliveryForm(d);
+      if (a === 'cancel') return cancelForm(d);
+      if (a === 'deliver') return deliverForm(d);
+      if (a === 'view' || a === 'viewh') return viewDelivery(d);
+      if (a === 'unschedule') {
+        if (!window.confirm('Move ' + d.chassis + ' back to Pending?')) return;
+        return call('unschedule', { ids: [id] }).then(function () { toast('Moved back to Pending'); load(true); });
+      }
+    }
+  });
+  document.addEventListener('change', function (e) {
+    if (e.target.classList && e.target.classList.contains('sel')) {
+      var id = e.target.getAttribute('data-id');
+      if (e.target.checked) S.selected[id] = 1; else delete S.selected[id];
+      var row = e.target.closest('tr'); if (row) row.classList.toggle('picked', e.target.checked);
+      updateSchedBtn();
+    }
+    if (e.target.classList && e.target.classList.contains('selgrp')) {
+      var to = e.target.getAttribute('data-to'), on = e.target.checked;
+      S.deliveries.forEach(function (d) {
+        if (d.status === 'Pending' && d.to === to && (!S.mineOnly || d.salesman === S.user.email)) { if (on) S.selected[d.id] = 1; else delete S.selected[d.id]; }
+      });
+      renderPending();
+    }
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && (e.target.id === 'loginPin' || e.target.id === 'loginEmail')) doLogin();
+    if (e.key === 'Enter' && e.target.id === 'hQ') searchHistory();
+  });
+
+  /* ---------------- Start ---------------- */
+  S.token = store.get('ck_token'); S.pendingView = store.get('ck_pv') || 'table';
+  if (S.token) load().catch(function () { showLogin(); }); else showLogin();
+})();
+</script>
+
+</body>
+</html>
