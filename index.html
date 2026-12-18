@@ -194,6 +194,25 @@
     .ptable.pend .rmk { max-width: none; }
     .ptable.pend .pc-only { display: none; }
   }
+  /* Today overview */
+  .tiles.t3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .tiles.t3 .tile { padding: 8px 10px; min-width: 0; }
+  .tiles.t3 .tile .v { font-size: 20px; }
+  .tiles.t3 .tile .l { font-size: 11.5px; }
+  .tgrp .stopno { display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 22px; border-radius: 999px;
+    background: var(--brand, #c8102e); color: #fff; font-size: 12px; font-weight: 700; padding: 0 6px; }
+  .navbtns.tight { margin: -2px 2px 6px; }
+  .navbtns.tight .btn { padding: 3px 10px; font-size: 12px; min-height: 0; }
+  .ptable tr[data-trow] { cursor: pointer; }
+  .ptable tr[data-trow]:active { background: #fff6f7; }
+  .ptable .tag { display: inline-block; border-radius: 6px; padding: 0 5px; font-size: 10.5px; font-weight: 700; }
+  .ptable .tag.held { background: #e8f0fe; color: #1a56c4; }
+  .ptable .tag.hot { background: #fde8e8; color: var(--bad); }
+  @media (max-width: 600px) {
+    .ptable.pend.today col.c-md { width: 74px !important; }
+    .ptable.pend.today col.c-co { width: 52px !important; }
+    .ptable.pend.today col.c-dv { width: 44px !important; }
+  }
   .late-dot { display: inline-block; background: #fde8e8; color: var(--bad); border-radius: 999px; padding: 0 6px; font-size: 11px; font-weight: 700; }
   .qbar { position: sticky; top: 46px; z-index: 4; display: flex; align-items: center; gap: 10px; padding: 9px 14px;
     background: #fff4e5; color: #7c4a03; border-bottom: 1px solid #f3d9b1; font-size: 13px; }
@@ -242,7 +261,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-18T08:48:58.352Z";
+window.CK_BUILD = "2026-12-18T08:52:57.922Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -925,6 +944,59 @@ window.CK_BUILD = "2026-12-18T08:48:58.352Z";
     if (isRole('Driver')) list = list.filter(function (d) { return !d.driver || d.driver === S.user.email; });
     return list.sort(function (a, b) { return (Number(a.stop) || 999) - (Number(b.stop) || 999) || placeKey(a.to).localeCompare(placeKey(b.to)); });
   }
+  /* Buttons for a Today job, the same in the card and in the details window. */
+  function transitActions(d) {
+    var a = '<button class="btn ok small" data-act="deliver" data-id="' + esc(d.id) + '">Deliver with proof</button>' +
+      '<button class="btn small" data-act="hold" data-id="' + esc(d.id) + '">' + (d.heldAt ? 'Kept where?' : 'Hold overnight') + '</button>';
+    if (d.to === 'TBC' && mayChooseDest(d)) a = '<button class="btn small primary" data-act="dest" data-id="' + esc(d.id) + '">Set destination</button>' + a;
+    if (isMgr()) a += '<button class="btn small" data-act="driver" data-id="' + esc(d.id) + '">Change driver</button>';
+    return a;
+  }
+  function schedActions(d) {
+    var a = '<button class="btn small" data-act="deliver" data-id="' + esc(d.id) + '">Deliver with proof</button>';
+    if (d.to === 'TBC' && mayChooseDest(d)) a = '<button class="btn small primary" data-act="dest" data-id="' + esc(d.id) + '">Set destination</button>' + a;
+    if (isMgr()) a += '<button class="btn small" data-act="driver" data-id="' + esc(d.id) + '">Change driver</button>' +
+      '<button class="btn small danger" data-act="unschedule" data-id="' + esc(d.id) + '">Remove from today</button>';
+    return a;
+  }
+  function doneActions(d) {
+    return '<button class="btn small" data-act="view" data-id="' + esc(d.id) + '">View proof</button>' +
+      (isMgr() ? '<button class="btn small" data-act="fix" data-id="' + esc(d.id) + '">Fix details</button>' : '');
+  }
+  function todayActions(d) { return d.status === 'In Transit' ? transitActions(d) : d.status === 'Scheduled' ? schedActions(d) : doneActions(d); }
+  function shortName(email) { var n = personName(email) || ''; return n.split(' ')[0]; }
+  /**
+   * Overview: one short table per stop (destination), one line per bike. Tap a line for the full details and its buttons.
+   * The stop header carries the Maps / Waze buttons once, instead of on every bike.
+   */
+  function todayTable(items, kind) {
+    var groups = [], by = {};
+    items.forEach(function (d) { var k = d.to; if (!by[k]) { by[k] = []; groups.push(k); } by[k].push(d); });
+    var drivers = {}; items.forEach(function (d) { if (d.driver) drivers[d.driver] = 1; });
+    var showDrv = isMgr() && Object.keys(drivers).length > 1;
+    var h = '';
+    groups.forEach(function (g) {
+      var list = by[g], stop = list[0].stop, x = dealerOf(g);
+      var nav = kind !== 'done' && x ? navButtons(x).replace('class="navbtns"', 'class="navbtns tight"') : '';
+      h += '<div class="grp tgrp' + (g === 'TBC' ? ' tbc' : '') + '">' + (kind !== 'done' && stop ? '<span class="stopno">' + esc(stop) + '</span>' : '') +
+        '<span>' + (g === 'TBC' ? '<b>TBC</b> – needs destination' : 'To <b>' + esc(g) + '</b>' + (x ? ' <span class="dtag">dealer</span>' : '')) + '</span>' +
+        '<span class="gcount">' + list.length + '</span></div>' + nav +
+        '<div class="tscroll"><table class="ptable fixed pend today"><colgroup><col class="c-ch" style="width:104px"><col class="c-md" style="width:110px"><col class="c-co" style="width:90px">' +
+        '<col class="c-fr" style="width:110px">' + (showDrv ? '<col class="c-dv" style="width:80px">' : '') + '<col></colgroup><thead><tr>' +
+        '<th>Chassis</th><th>Model</th><th>Colour</th><th>From</th>' + (showDrv ? '<th>Driver</th>' : '') + '<th>' + (kind === 'done' ? 'Time' : 'Note') + '</th></tr></thead><tbody>';
+      list.forEach(function (d) {
+        var dn = dueIn(d), hot = kind !== 'done' && (d.urgent || (dn !== null && dn <= 0));
+        var note = kind === 'done' ? (d.deliveredAt || '').slice(11, 16)
+          : d.heldAt ? '<span class="tag held">Held ' + (d.heldAt === 'HQ' ? 'HQ' : 'lorry') + '</span>'
+          : hot ? '<span class="tag hot">' + (d.urgent ? 'URGENT' : dn < 0 ? 'Late' : 'Today') + '</span>' : esc(d.remark || '');
+        h += '<tr data-trow="' + esc(d.id) + '" class="' + (hot ? 'urg' : '') + '">' +
+          '<td class="mono">' + esc(d.chassis) + '</td><td>' + esc(d.model) + '</td><td>' + esc(d.color) + '</td><td class="from">' + esc(d.from) + '</td>' +
+          (showDrv ? '<td>' + esc(shortName(d.driver)) + '</td>' : '') + '<td class="rmk">' + note + '</td></tr>';
+      });
+      h += '</tbody></table></div>';
+    });
+    return h;
+  }
   function renderToday() {
     var list = todayList();
     var sched = list.filter(function (d) { return d.status === 'Scheduled'; });
@@ -933,7 +1005,7 @@ window.CK_BUILD = "2026-12-18T08:48:58.352Z";
     var doneToday = S.deliveries.filter(function (d) {
       return d.status === 'Delivered' && d.deliveryDate === S.today && (!isRole('Driver') || d.driver === S.user.email);
     });
-    var h = '<div class="tiles"><div class="tile"><div class="v">' + sched.length + '</div><div class="l">Scheduled</div></div>' +
+    var h = '<div class="tiles t3"><div class="tile"><div class="v">' + sched.length + '</div><div class="l">Scheduled</div></div>' +
       '<div class="tile"><div class="v">' + transit.length + '</div><div class="l">On the lorry</div></div>' +
       '<div class="tile"><div class="v">' + doneToday.length + '</div><div class="l">Delivered today</div></div></div>';
     if (isRole('Driver', 'Admin')) {
@@ -943,6 +1015,9 @@ window.CK_BUILD = "2026-12-18T08:48:58.352Z";
         '<span class="muted" style="font-size:13px">' + (myToday.length ? 'Today: ' + myToday.length + ' expense' + (myToday.length > 1 ? 's' : '') + ', RM ' + sum.toFixed(2) : 'Fuel, toll, parking…') + '</span></div>';
     }
     var waiting = Object.keys(S.queued).map(function (id) { return byId(id); }).filter(Boolean);
+    var cards = S.todayView === 'cards';
+    if (list.length || doneToday.length) h += '<div class="chips"><span class="chip ' + (!cards ? 'on' : '') + '" data-tv="list">&#x2630; Overview</span>' +
+      '<span class="chip ' + (cards ? 'on' : '') + '" data-tv="cards">&#x25A6; Cards</span>' + (!cards ? '<span class="muted" style="font-size:12px;align-self:center">Tap a bike for details &amp; buttons</span>' : '') + '</div>';
     if (!list.length && !waiting.length) h += '<div class="empty">No jobs right now.</div>';
     if (waiting.length) {
       h += '<h2>Delivered — waiting to upload <span class="count">(' + waiting.length + ')</span></h2>';
@@ -953,31 +1028,19 @@ window.CK_BUILD = "2026-12-18T08:48:58.352Z";
     }
     if (transit.length) {
       h += '<h2>On the lorry <span class="count">(' + transit.length + ')</span></h2>';
-      transit.forEach(function (d) {
-        var a = '<button class="btn ok small" data-act="deliver" data-id="' + esc(d.id) + '">Deliver with proof</button>' +
-          '<button class="btn small" data-act="hold" data-id="' + esc(d.id) + '">' + (d.heldAt ? 'Kept where?' : 'Hold overnight') + '</button>';
-        if (d.to === 'TBC' && mayChooseDest(d)) a = '<button class="btn small primary" data-act="dest" data-id="' + esc(d.id) + '">Set destination</button>' + a;
-        if (isMgr()) a += '<button class="btn small" data-act="driver" data-id="' + esc(d.id) + '">Change driver</button>';
-        h += card(d, { stop: true, actions: a });
-      });
+      if (!cards) h += todayTable(transit, 'transit');
+      else transit.forEach(function (d) { h += card(d, { stop: true, actions: transitActions(d) }); });
     }
     if (sched.length) {
       h += '<h2>Scheduled <span class="count">(' + sched.length + ')</span></h2>';
-      sched.forEach(function (d) {
-        var a = '<button class="btn small" data-act="deliver" data-id="' + esc(d.id) + '">Deliver with proof</button>';
-        if (d.to === 'TBC' && mayChooseDest(d)) a = '<button class="btn small primary" data-act="dest" data-id="' + esc(d.id) + '">Set destination</button>' + a;
-        if (isMgr()) a += '<button class="btn small" data-act="driver" data-id="' + esc(d.id) + '">Change driver</button>' +
-          '<button class="btn small danger" data-act="unschedule" data-id="' + esc(d.id) + '">Remove from today</button>';
-        h += card(d, { stop: true, actions: a });
-      });
+      if (!cards) h += todayTable(sched, 'sched');
+      else sched.forEach(function (d) { h += card(d, { stop: true, actions: schedActions(d) }); });
       if (isRole('Driver', 'Admin', 'Sub Admin')) h += '<div class="stickybar"><button class="btn primary" id="tripBtn">Start trip (' + sched.length + ' bikes loaded)</button></div>';
     }
     if (doneToday.length) {
       h += '<h2>Delivered today <span class="count">(' + doneToday.length + ')</span></h2>';
-      doneToday.forEach(function (d) {
-        h += card(d, { actions: '<button class="btn small" data-act="view" data-id="' + esc(d.id) + '">View proof</button>' +
-          (isMgr() ? '<button class="btn small" data-act="fix" data-id="' + esc(d.id) + '">Fix details</button>' : '') });
-      });
+      if (!cards) h += todayTable(doneToday, 'done');
+      else doneToday.forEach(function (d) { h += card(d, { actions: doneActions(d) }); });
     }
     $('view').innerHTML = h;
   }
@@ -1782,6 +1845,9 @@ window.CK_BUILD = "2026-12-18T08:48:58.352Z";
       return startTrip(ids);
     }
     var chip = t.closest('[data-f]'); if (chip) { S.pendingFilter = chip.getAttribute('data-f'); return renderPending(); }
+    var tv = t.closest('[data-tv]'); if (tv) { S.todayView = tv.getAttribute('data-tv'); store.set('ck_tv', S.todayView); return renderToday(); }
+    var trow = t.closest('tr[data-trow]');
+    if (trow && !t.closest('a')) { var td = byId(trow.getAttribute('data-trow')); if (td) return viewDelivery(td, todayActions(td)); }
     var pv = t.closest('[data-pv]'); if (pv) { S.pendingView = pv.getAttribute('data-pv'); store.set('ck_pv', S.pendingView); return renderPending(); }
     var tr = t.closest('tr[data-row]');
     if (tr && !t.closest('td.ck')) { var pd = byId(tr.getAttribute('data-row')); if (pd) return viewDelivery(pd, pendingActions(pd)); }
@@ -1833,7 +1899,7 @@ window.CK_BUILD = "2026-12-18T08:48:58.352Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '29';
+  var APP_VERSION = '30';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
@@ -1869,7 +1935,7 @@ window.CK_BUILD = "2026-12-18T08:48:58.352Z";
   }
 
   /* ---------------- Start ---------------- */
-  S.token = store.get('ck_token'); S.pendingView = store.get('ck_pv') || 'table';
+  S.token = store.get('ck_token'); S.pendingView = store.get('ck_pv') || 'table'; S.todayView = store.get('ck_tv') || 'list';
   oldLinkBanner();
   setTimeout(checkForUpdate, 3000);
   if ($('appVersion')) $('appVersion').textContent = versionText();
