@@ -194,6 +194,10 @@
     .ptable.pend .rmk { max-width: none; }
     .ptable.pend .pc-only { display: none; }
   }
+  .badge.via { background: #ede9fe; color: #5b21b6; }
+  .ptable .tag.via, .tag.via { display: inline-block; border-radius: 6px; padding: 0 5px; font-size: 10.5px; font-weight: 700; background: #ede9fe; color: #5b21b6; }
+  .hubbox .urgbox { color: inherit; font-weight: 600; }
+  .hubbox { background: #f5f3ff; border: 1px solid #ddd6fe; border-radius: 10px; padding: 8px 10px; margin: 6px 0 10px; }
   /* Today overview */
   .tiles.t3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
   .tiles.t3 .tile { padding: 8px 10px; min-width: 0; }
@@ -261,7 +265,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-18T09:03:55.613Z";
+window.CK_BUILD = "2026-12-18T09:34:27.063Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -615,7 +619,8 @@ window.CK_BUILD = "2026-12-18T09:03:55.613Z";
     if (o.check) h += '<input type="checkbox" class="sel" data-id="' + esc(d.id) + '"' + (S.selected[d.id] ? ' checked' : '') + '>';
     if (o.stop) h += '<div class="stop">' + esc(d.stop || '–') + '</div>';
     h += '<div class="main"><div class="title">' + esc(d.model) + ' · ' + esc(d.color) + '</div>' +
-      '<div class="sub">' + esc(d.chassis) + ' &nbsp;|&nbsp; ' + esc(d.from) + ' &rarr; <b>' + esc(d.to) + '</b></div>' +
+      '<div class="sub">' + esc(d.chassis) + ' &nbsp;|&nbsp; ' + esc(d.from) + ' &rarr; <b>' + esc(d.to) + '</b>' +
+        (thenTo(d) ? ' <span class="badge via">then &rarr; ' + esc(thenTo(d)) + '</span>' : '') + (d.legOf ? ' <span class="badge via">next leg</span>' : '') + '</div>' +
       '<div class="sub"><span class="badge ' + esc(d.status) + '">' + esc(d.status) + '</span> ' +
       (late ? '<span class="badge late">waiting ' + waited + ' days</span> ' : '') +
       heldBadge(d) + needBadges(d) +
@@ -704,7 +709,7 @@ window.CK_BUILD = "2026-12-18T09:03:55.613Z";
             (isMgr() ? '<td class="ck"><input type="checkbox" class="sel" data-id="' + esc(d.id) + '"' + (S.selected[d.id] ? ' checked' : '') + '></td>' : '') +
             '<td class="nowrap' + (w !== null && w > 2 ? ' late' : '') + '">' + esc(shortDate(d.dateAdded)) + (w !== null && w > 2 ? ' <span class="late-dot" title="waiting ' + w + ' days">' + w + 'd</span>' : '') + (d.saving ? ' <span class="saving-dot">saving…</span>' : '') + '</td>' +
             '<td class="nowrap mono">' + esc(d.chassis) + '</td><td class="nowrap">' + esc(d.model) + '</td><td class="nowrap">' + esc(d.color) + '</td>' +
-            '<td class="from">' + esc(d.from) + '</td><td class="rmk">' + esc(d.remark) + '</td></tr>';
+            '<td class="from">' + esc(d.from) + '</td><td class="rmk">' + (thenTo(d) ? '<span class="tag via">&rarr; ' + esc(thenTo(d)) + '</span> ' : '') + esc(d.remark) + '</td></tr>';
         });
         h += '</tbody></table></div>';
       });
@@ -773,6 +778,12 @@ window.CK_BUILD = "2026-12-18T09:03:55.613Z";
     if (b) { b.disabled = !n; b.textContent = n ? 'Add ' + n + ' to today' : 'Select deliveries to add to today'; }
   }
 
+  /** Our own branches a bike can stop at on the way (interchange). */
+  function hubChoices() {
+    return ((S.lists && S.lists.branches) || []).filter(function (b) { return b !== 'TBC' && b !== 'DEALER' && b !== 'OTHER'; });
+  }
+  /** "then → KRR" when this leg is only part of the trip. */
+  function thenTo(d) { return d.finalTo && d.finalTo !== d.to ? d.finalTo : ''; }
   function deliveryForm(d) {
     d = d || {};
     var L = S.lists;
@@ -786,7 +797,9 @@ window.CK_BUILD = "2026-12-18T09:03:55.613Z";
       (canScan ? '<label class="btn" style="flex:0 0 auto;margin:4px 0 0;color:inherit">Scan<input id="fScan" type="file" accept="image/*" capture="environment" class="hidden"></label>' : '') +
       '</div>' +
       placeField('fFrom', 'From', d.from || (S.user.branch !== 'All' ? S.user.branch : ''), 'from') +
-      placeField('fTo', 'To', d.to || '', 'to') +
+      placeField('fTo', 'To (final destination)', thenTo(d) || d.to || '', 'to') +
+      '<label>Via interchange <span class="muted" style="font-weight:400">(optional – bike stops at this branch first)</span><select id="fVia">' +
+      opts(hubChoices(), thenTo(d) ? d.to : '', 'Direct – no interchange') + '</select></label>' +
       '<div class="row" style="align-items:flex-end"><label>Needed by <span class="muted" style="font-weight:400">(optional)</span><input id="fNeed" type="date" min="' + esc(S.today) + '" value="' + esc(d.neededBy || '') + '"></label>' +
       '<label class="urgbox"><input type="checkbox" id="fUrgent" style="width:auto"' + (d.urgent ? ' checked' : '') + '> Urgent</label></div>' +
       '<label>Remark <span id="fRemTag" class="muted" style="font-weight:400"></span><textarea id="fRemark" maxlength="500">' + esc(d.remark || '') + '</textarea></label>' +
@@ -820,7 +833,8 @@ window.CK_BUILD = "2026-12-18T09:03:55.613Z";
     $('fSave').onclick = function () {
       var p = { id: d.id, model: $('fModel').value.trim().toUpperCase(), color: $('fColor').value.trim().toUpperCase(), chassis: $('fChassis').value,
                 from: $('fFrom').value, to: $('fTo').value, remark: $('fRemark').value,
-                neededBy: $('fNeed').value || '', urgent: $('fUrgent').checked };
+                neededBy: $('fNeed').value || '', urgent: $('fUrgent').checked, via: $('fVia').value || '' };
+      if (p.via && (p.via === p.from || p.via === p.to)) { toast('The interchange must be different from From and To.', true); return; }
       if (p.neededBy && p.neededBy < S.today && p.neededBy !== (d.neededBy || '')) { toast('Needed-by date cannot be in the past.', true); return; }
       if (!p.from) { toast('Choose From from the list (a branch or a dealer).', true); $('fFromQ').focus(); return; }
       if (!p.to) { toast('Choose To from the list (a branch, a dealer or TBC).', true); $('fToQ').focus(); return; }
@@ -848,11 +862,14 @@ window.CK_BUILD = "2026-12-18T09:03:55.613Z";
     if (isNew) {
       tmp = { id: 'tmp' + Date.now(), dateAdded: S.today, model: p.model, color: p.color, chassis: ch, from: p.from, to: p.to,
         salesman: S.user.email, driver: '', status: 'Pending', today: false, deliveryDate: '', remark: p.remark, neededBy: p.neededBy, urgent: p.urgent,
-        hasPhoto: false, hasSig: false, location: '', stop: '', tripStartedAt: '', deliveredAt: '', cancelReason: '', saving: true };
+        hasPhoto: false, hasSig: false, location: '', stop: '', tripStartedAt: '', deliveredAt: '', cancelReason: '', saving: true,
+        finalTo: p.via ? p.to : '' };
+      if (p.via) tmp.to = p.via;
       S.deliveries.push(tmp);
     } else {
       old = JSON.parse(JSON.stringify(d));
       ['model', 'color', 'from', 'to', 'remark', 'neededBy', 'urgent'].forEach(function (k) { d[k] = p[k]; });
+      d.finalTo = p.via ? p.to : ''; if (p.via) d.to = p.via;
       d.chassis = ch; d.saving = true;
     }
     closeModal(); rerender(true); toast('Saving…');
@@ -989,6 +1006,7 @@ window.CK_BUILD = "2026-12-18T09:03:55.613Z";
         var note = kind === 'done' ? (d.deliveredAt || '').slice(11, 16)
           : d.heldAt ? '<span class="tag held">Held ' + (d.heldAt === 'HQ' ? 'HQ' : 'lorry') + '</span>'
           : hot ? '<span class="tag hot">' + (d.urgent ? 'URGENT' : dn < 0 ? 'Late' : 'Today') + '</span>' : esc(d.remark || '');
+        if (thenTo(d)) note = '<span class="tag via">&rarr; ' + esc(thenTo(d)) + '</span> ' + note;
         h += '<tr data-trow="' + esc(d.id) + '" class="' + (hot ? 'urg' : '') + '">' +
           '<td class="mono">' + esc(d.chassis) + '</td><td>' + esc(d.model) + '</td><td>' + esc(d.color) + '</td><td class="from">' + esc(d.from) + '</td>' +
           (showDrv ? '<td>' + esc(shortName(d.driver)) + '</td>' : '') + '<td class="rmk">' + note + '</td></tr>';
@@ -1292,12 +1310,20 @@ window.CK_BUILD = "2026-12-18T09:03:55.613Z";
 
   /* ---------------- Proof of delivery ---------------- */
   function deliverForm(d) {
-    if (d.to === 'TBC') {
-      toast('No destination yet (TBC). Set where this bike goes first.', true);
-      return mayChooseDest(d) ? destForm(d) : null;
-    }
+    var tbc = d.to === 'TBC';
+    var hubs = hubChoices().filter(function (b) { return b !== d.from && b !== d.to; });
     var P = { photo: '', lat: '', lng: '' };
-    openModal('<h3>Proof of delivery</h3><p>' + esc(d.model + ' ' + d.color + ' · ' + d.chassis + ' → ' + d.to) + '</p>' +
+    // Interchange: leave the bike at one of our branches on the way; the rest of the trip goes back to Pending as a new job.
+    var hubBox = '<div class="hubbox' + (tbc ? ' open' : '') + '">' +
+      (tbc ? '<p class="muted" style="font-size:13px;margin:0 0 6px">No final destination yet (TBC). You can still drop it at one of our branches; it then waits there in Pending.' +
+        (mayChooseDest(d) ? ' Or <a href="#" id="pDest">set the destination</a> first.' : '') + '</p>'
+        : '<label class="urgbox" style="margin:0"><input type="checkbox" id="pHubOn" style="width:auto"> Dropping at an interchange branch instead of ' + esc(d.to) + '</label>') +
+      '<div id="pHubWrap"' + (tbc ? '' : ' class="hidden"') + '><label>Interchange branch<select id="pHub">' + opts(hubs, '', 'Choose branch') + '</select></label>' +
+      '<div class="muted" style="font-size:12px">This drop is recorded as delivered at that branch. A new job from there to <b>' + esc(thenTo(d) || d.to) + '</b> appears in Pending.</div></div></div>';
+    openModal('<h3>Proof of delivery</h3><p>' + esc(d.model + ' ' + d.color + ' · ' + d.chassis + ' → ' + d.to) +
+      (thenTo(d) ? ' <span class="badge via">then → ' + esc(thenTo(d)) + '</span>' : '') + '</p>' +
+      (thenTo(d) ? '<p class="muted" style="font-size:12px;margin-top:-6px">After this, a new job ' + esc(d.to) + ' → ' + esc(thenTo(d)) + ' is added to Pending by itself.</p>' : '') +
+      hubBox +
       '<label>1. Photo of the bike at the branch</label>' +
       '<label class="btn block" style="margin-top:6px">Take photo<input id="pPhoto" type="file" accept="image/*" capture="environment" class="hidden"></label>' +
       '<img id="pPrev" class="photo-preview hidden" alt="Proof photo preview">' +
@@ -1308,6 +1334,8 @@ window.CK_BUILD = "2026-12-18T09:03:55.613Z";
       '<div class="foot"><button class="btn" data-close>Back</button><button class="btn ok" id="pGo">Confirm delivered</button></div>');
     var pad = signaturePad($('pSig'));
     $('pClear').onclick = function (e) { e.preventDefault(); pad.clear(); };
+    if ($('pHubOn')) $('pHubOn').onchange = function () { $('pHubWrap').classList.toggle('hidden', !this.checked); };
+    if ($('pDest')) $('pDest').onclick = function (e) { e.preventDefault(); closeModal(); destForm(d); };
     $('pPhoto').onchange = function (e) {
       var f = e.target.files[0]; if (!f) return;
       resizeImage(f, 1280, 0.72).then(function (url) { P.photo = url; $('pPrev').src = url; $('pPrev').classList.remove('hidden'); })
@@ -1322,9 +1350,11 @@ window.CK_BUILD = "2026-12-18T09:03:55.613Z";
       if (!pad.hasInk()) { toast('Get the recipient to sign.', true); return; }
       var note = $('pGpsNote') ? $('pGpsNote').value.trim() : '';
       if (P.lat === '' && !note) { toast('Location missing — write the reason.', true); return; }
+      var hubOn = tbc || ($('pHubOn') && $('pHubOn').checked), hub = hubOn ? $('pHub').value : '';
+      if (hubOn && !hub) { toast('Choose the interchange branch where you leave the bike.', true); return; }
       var item = {
-        id: d.id, label: d.model + ' ' + d.color + ' (' + d.chassis + ') to ' + d.to, savedAt: Date.now(),
-        payload: { id: d.id, photo: P.photo, signature: pad.toDataURL(), lat: P.lat, lng: P.lng, gpsNote: note, signedAt: Date.now() }
+        id: d.id, label: d.model + ' ' + d.color + ' (' + d.chassis + ') to ' + (hub || d.to), savedAt: Date.now(),
+        payload: { id: d.id, photo: P.photo, signature: pad.toDataURL(), lat: P.lat, lng: P.lng, gpsNote: note, signedAt: Date.now(), dropAt: hub }
       };
       // Save on the phone first, so nothing is lost if the signal drops, then upload.
       Q.put(item).then(function () {
@@ -1376,7 +1406,8 @@ window.CK_BUILD = "2026-12-18T09:03:55.613Z";
     openModal('<h3>' + esc(d.model + ' · ' + d.color) + '</h3>' +
       '<div class="detail-grid">' +
       '<div class="k">Chassis/plate</div><div>' + esc(d.chassis) + '</div>' +
-      '<div class="k">Route</div><div>' + esc(d.from) + ' → ' + esc(d.to) + '</div>' +
+      '<div class="k">Route</div><div>' + esc(d.from) + ' → ' + esc(d.to) + (thenTo(d) ? ' <span class="badge via">then → ' + esc(thenTo(d)) + '</span>' : '') +
+        (d.legOf ? '<div class="muted" style="font-size:12px">Next leg of an interchange trip</div>' : '') + '</div>' +
       '<div class="k">Status</div><div><span class="badge ' + esc(d.status) + '">' + esc(d.status) + '</span></div>' +
       '<div class="k">Added</div><div>' + esc(d.dateAdded) + ' by ' + esc(personName(d.salesman)) + '</div>' +
       (d.neededBy || d.urgent ? '<div class="k">Needed by</div><div>' + (d.neededBy ? esc(d.neededBy) + ' ' : '') + needBadges(d) + '</div>' : '') +
@@ -1918,7 +1949,7 @@ window.CK_BUILD = "2026-12-18T09:03:55.613Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '31';
+  var APP_VERSION = '32';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
