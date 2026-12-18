@@ -261,7 +261,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-18T08:52:57.922Z";
+window.CK_BUILD = "2026-12-18T09:03:55.613Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -973,7 +973,7 @@ window.CK_BUILD = "2026-12-18T08:52:57.922Z";
     var groups = [], by = {};
     items.forEach(function (d) { var k = d.to; if (!by[k]) { by[k] = []; groups.push(k); } by[k].push(d); });
     var drivers = {}; items.forEach(function (d) { if (d.driver) drivers[d.driver] = 1; });
-    var showDrv = isMgr() && Object.keys(drivers).length > 1;
+    var showDrv = isMgr() && (Object.keys(drivers).length > 1 || (S.todayMulti && S.todayDriver === 'ALL'));
     var h = '';
     groups.forEach(function (g) {
       var list = by[g], stop = list[0].stop, x = dealerOf(g);
@@ -997,15 +997,33 @@ window.CK_BUILD = "2026-12-18T08:52:57.922Z";
     });
     return h;
   }
+  /** Admin / Sub Admin: which driver's day the Today tab shows ('ALL' or an email; '-' = no driver yet). */
+  function todayDriverOf(d) { return d.driver || '-'; }
   function renderToday() {
     var list = todayList();
+    var doneAll = S.deliveries.filter(function (d) {
+      return d.status === 'Delivered' && d.deliveryDate === S.today && (!isRole('Driver') || d.driver === S.user.email);
+    });
+    var dCount = {}, dOrder = [];
+    if (isMgr()) list.concat(doneAll).forEach(function (d) { var k = todayDriverOf(d); if (!dCount[k]) { dCount[k] = 0; dOrder.push(k); } dCount[k]++; });
+    var byDriver = dOrder.length > 1;
+    S.todayMulti = byDriver;
+    if (!byDriver || (S.todayDriver !== 'ALL' && !dCount[S.todayDriver])) S.todayDriver = 'ALL';
+    var pick = function (d) { return S.todayDriver === 'ALL' || todayDriverOf(d) === S.todayDriver; };
+    list = list.filter(pick);
     var sched = list.filter(function (d) { return d.status === 'Scheduled'; });
     var transit = list.filter(function (d) { return d.status === 'In Transit'; })
       .sort(function (a, b) { return (b.heldAt ? 1 : 0) - (a.heldAt ? 1 : 0) || (a.heldSince || a.tripStartedAt || '').localeCompare(b.heldSince || b.tripStartedAt || ''); });
-    var doneToday = S.deliveries.filter(function (d) {
-      return d.status === 'Delivered' && d.deliveryDate === S.today && (!isRole('Driver') || d.driver === S.user.email);
-    });
-    var h = '<div class="tiles t3"><div class="tile"><div class="v">' + sched.length + '</div><div class="l">Scheduled</div></div>' +
+    var doneToday = doneAll.filter(pick);
+    var h = '';
+    if (byDriver) {
+      dOrder.sort(function (a, b) { return a === '-' ? 1 : b === '-' ? -1 : shortName(a).localeCompare(shortName(b)); });
+      h += '<div class="chips drvchips"><span class="chip ' + (S.todayDriver === 'ALL' ? 'on' : '') + '" data-td="ALL">All drivers (' + dOrder.reduce(function (n, k) { return n + dCount[k]; }, 0) + ')</span>' +
+        dOrder.map(function (k) {
+          return '<span class="chip ' + (S.todayDriver === k ? 'on' : '') + '" data-td="' + esc(k) + '">&#x1F69A; ' + esc(k === '-' ? 'No driver' : shortName(k)) + ' (' + dCount[k] + ')</span>';
+        }).join('') + '</div>';
+    }
+    h += '<div class="tiles t3"><div class="tile"><div class="v">' + sched.length + '</div><div class="l">Scheduled</div></div>' +
       '<div class="tile"><div class="v">' + transit.length + '</div><div class="l">On the lorry</div></div>' +
       '<div class="tile"><div class="v">' + doneToday.length + '</div><div class="l">Delivered today</div></div></div>';
     if (isRole('Driver', 'Admin')) {
@@ -1035,7 +1053,7 @@ window.CK_BUILD = "2026-12-18T08:52:57.922Z";
       h += '<h2>Scheduled <span class="count">(' + sched.length + ')</span></h2>';
       if (!cards) h += todayTable(sched, 'sched');
       else sched.forEach(function (d) { h += card(d, { stop: true, actions: schedActions(d) }); });
-      if (isRole('Driver', 'Admin', 'Sub Admin')) h += '<div class="stickybar"><button class="btn primary" id="tripBtn">Start trip (' + sched.length + ' bikes loaded)</button></div>';
+      if (isRole('Driver', 'Admin', 'Sub Admin')) h += '<div class="stickybar"><button class="btn primary" id="tripBtn">Start trip' + (isMgr() && S.todayDriver !== 'ALL' && S.todayDriver !== '-' ? ' for ' + esc(shortName(S.todayDriver)) : '') + ' (' + sched.length + ' bikes loaded)</button></div>';
     }
     if (doneToday.length) {
       h += '<h2>Delivered today <span class="count">(' + doneToday.length + ')</span></h2>';
@@ -1841,10 +1859,11 @@ window.CK_BUILD = "2026-12-18T08:52:57.922Z";
       return call('addNote', { text: txt }).then(function () { afterWrite(); });
     }
     if (t.id === 'tripBtn') {
-      var ids = todayList().filter(function (d) { return d.status === 'Scheduled'; }).map(function (d) { return d.id; });
+      var ids = todayList().filter(function (d) { return d.status === 'Scheduled' && (S.todayDriver === 'ALL' || !isMgr() || todayDriverOf(d) === S.todayDriver); }).map(function (d) { return d.id; });
       return startTrip(ids);
     }
     var chip = t.closest('[data-f]'); if (chip) { S.pendingFilter = chip.getAttribute('data-f'); return renderPending(); }
+    var tdc = t.closest('[data-td]'); if (tdc) { S.todayDriver = tdc.getAttribute('data-td'); return renderToday(); }
     var tv = t.closest('[data-tv]'); if (tv) { S.todayView = tv.getAttribute('data-tv'); store.set('ck_tv', S.todayView); return renderToday(); }
     var trow = t.closest('tr[data-trow]');
     if (trow && !t.closest('a')) { var td = byId(trow.getAttribute('data-trow')); if (td) return viewDelivery(td, todayActions(td)); }
@@ -1899,7 +1918,7 @@ window.CK_BUILD = "2026-12-18T08:52:57.922Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '30';
+  var APP_VERSION = '31';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
@@ -1935,7 +1954,7 @@ window.CK_BUILD = "2026-12-18T08:52:57.922Z";
   }
 
   /* ---------------- Start ---------------- */
-  S.token = store.get('ck_token'); S.pendingView = store.get('ck_pv') || 'table'; S.todayView = store.get('ck_tv') || 'list';
+  S.token = store.get('ck_token'); S.pendingView = store.get('ck_pv') || 'table'; S.todayView = store.get('ck_tv') || 'list'; S.todayDriver = 'ALL';
   oldLinkBanner();
   setTimeout(checkForUpdate, 3000);
   if ($('appVersion')) $('appVersion').textContent = versionText();
