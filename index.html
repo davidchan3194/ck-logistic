@@ -242,7 +242,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-18T08:19:42.653Z";
+window.CK_BUILD = "2026-12-18T08:48:58.352Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -744,7 +744,12 @@ window.CK_BUILD = "2026-12-18T08:19:42.653Z";
     var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
     return m ? m[3] + '/' + m[2] : iso;
   }
+  /** Ticked jobs that are still waiting. Drops any that were scheduled, cancelled or delivered meanwhile (here or on another phone). */
+  function prunePicked() {
+    Object.keys(S.selected).forEach(function (id) { var d = byId(id); if (!d || d.status !== 'Pending') delete S.selected[id]; });
+  }
   function updateSchedBtn() {
+    prunePicked();
     var n = Object.keys(S.selected).length, b = $('schedBtn');
     if (b) { b.disabled = !n; b.textContent = n ? 'Add ' + n + ' to today' : 'Select deliveries to add to today'; }
   }
@@ -882,6 +887,7 @@ window.CK_BUILD = "2026-12-18T08:19:42.653Z";
   }
 
   function scheduleForm() {
+    prunePicked();
     var ids = Object.keys(S.selected);
     var items = ids.map(byId).filter(Boolean);
     items.sort(function (a, b) { return placeKey(a.to).localeCompare(placeKey(b.to)); });
@@ -906,7 +912,10 @@ window.CK_BUILD = "2026-12-18T08:19:42.653Z";
         var v = i.value.trim(); if (v && !/^\d{1,3}$/.test(v)) bad = true; stops[i.getAttribute('data-id')] = v;
       });
       if (bad) { toast('Stop numbers must be whole numbers.', true); return; }
-      call('scheduleToday', { ids: ids, driver: driver, stops: stops }).then(function () { closeModal(); toast('Added to today'); afterWrite(); });
+      call('scheduleToday', { ids: ids, driver: driver, stops: stops }).then(function () {
+        ids.forEach(function (id) { delete S.selected[id]; }); // they have left Pending: untick them
+        closeModal(); toast('Added to today'); afterWrite();
+      });
     };
   }
 
@@ -1824,7 +1833,7 @@ window.CK_BUILD = "2026-12-18T08:19:42.653Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '28';
+  var APP_VERSION = '29';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
