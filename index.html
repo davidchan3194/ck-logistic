@@ -242,7 +242,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-18T06:31:47.484Z";
+window.CK_BUILD = "2026-12-18T07:13:39.960Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -323,6 +323,8 @@ window.CK_BUILD = "2026-12-18T06:31:47.484Z";
     });
     return h;
   }
+  /** Admin and Sub Admin both run deliveries; users, PINs, vehicles, Stats, expenses stay Admin-only. */
+  function isMgr() { return isRole('Admin', 'Sub Admin'); }
   function isRole() { for (var i = 0; i < arguments.length; i++) if (S.user && S.user.role === arguments[i]) return true; return false; }
 
   /* ---------------- Server calls ---------------- */
@@ -500,8 +502,16 @@ window.CK_BUILD = "2026-12-18T06:31:47.484Z";
    * and then refreshes quietly in the background (the ↻ icon spins while it does). */
   function applyBoot(d) {
     S.lastLoad = Date.now();
+    var oldRole = S.user && S.user.role;
     S.user = d.user; S.lists = d.lists; S.people = d.people; S.deliveries = d.deliveries; S.notes = d.notes; S.expenses = d.expenses || []; S.today = d.today;
     store.set('ck_boot', JSON.stringify({ at: Date.now(), d: d }));
+    // Role changed by the admin while this phone was signed in: show the tabs of the new role.
+    if (oldRole && oldRole !== S.user.role && $('tabs') && $('tabs').children.length) {
+      if ($('who')) $('who').textContent = S.user.name + ' · ' + S.user.role;
+      buildTabs();
+      if (!tabsFor().some(function (t) { return t.id === S.tab; })) S.tab = tabsFor()[0].id;
+      Array.prototype.forEach.call($('tabs').children, function (x) { x.classList.toggle('on', x.getAttribute('data-tab') === S.tab); });
+    }
   }
   function cachedBoot() {
     try {
@@ -558,6 +568,7 @@ window.CK_BUILD = "2026-12-18T06:31:47.484Z";
       more: { id: 'more', label: 'More', ic: '&#x2630;' }
     };
     if (isRole('Admin')) return [all.pending, all.today, all.loading, all.history, all.stats, all.more];
+    if (isRole('Sub Admin')) return [all.pending, all.today, all.loading, all.history, all.more];
     if (isRole('Driver')) return [all.today, all.loading, all.pending, all.history, all.more];
     return [all.pending, all.history, all.more];
   }
@@ -637,9 +648,9 @@ window.CK_BUILD = "2026-12-18T06:31:47.484Z";
     shown.sort(function (a, b) { return tbcFirst(a.to).localeCompare(tbcFirst(b.to)) || prio(a).localeCompare(prio(b)) || a.dateAdded.localeCompare(b.dateAdded); });
 
     var h = '<div class="toolbar"><div class="grow"><b>' + list.length + '</b> waiting for delivery</div>';
-    if (isRole('Admin', 'Salesman')) h += '<button class="btn primary small" id="newBtn">+ New</button>';
+    if (isRole('Admin', 'Sub Admin', 'Salesman')) h += '<button class="btn primary small" id="newBtn">+ New</button>';
     h += '</div>';
-    if (isRole('Salesman', 'Admin')) h += '<div class="chips"><span class="chip ' + (S.mineOnly ? 'on' : '') + '" id="mineChip">Only mine</span></div>';
+    if (isRole('Salesman', 'Admin', 'Sub Admin')) h += '<div class="chips"><span class="chip ' + (S.mineOnly ? 'on' : '') + '" id="mineChip">Only mine</span></div>';
     h += '<div class="chips"><span class="chip ' + (S.pendingFilter === 'ALL' ? 'on' : '') + '" data-f="ALL">All (' + list.length + ')</span>' +
       (nHot ? '<span class="chip hot ' + (S.pendingFilter === '_HOT' ? 'on' : '') + '" data-f="_HOT">&#x26A1; Urgent / due (' + nHot + ')</span>' : '') +
       Object.keys(branches).sort(function (a, b) { return tbcFirst(a).localeCompare(tbcFirst(b)); }).map(function (b) {
@@ -656,22 +667,22 @@ window.CK_BUILD = "2026-12-18T06:31:47.484Z";
       groups.forEach(function (g) {
         h += g === 'TBC' ? '<h2 class="tbc-h">To TBC – needs destination <span class="count">(' + byTo[g].length + ')</span></h2>'
           : '<h2>To ' + esc(g) + (isDl(g) ? ' <span class="dtag">dealer</span>' : '') + ' <span class="count">(' + byTo[g].length + ')</span></h2>';
-        byTo[g].forEach(function (d) { h += card(d, { check: isRole('Admin'), actions: pendingActions(d) }); });
+        byTo[g].forEach(function (d) { h += card(d, { check: isMgr(), actions: pendingActions(d) }); });
       });
     } else {
       groups.forEach(function (g) {
         var items = byTo[g], all = items.every(function (d) { return S.selected[d.id]; });
         h += '<div class="grp' + (g === 'TBC' ? ' tbc' : '') + '">' +
-          (isRole('Admin') ? '<input type="checkbox" class="selgrp" data-to="' + esc(g) + '"' + (all ? ' checked' : '') + ' aria-label="Select all to ' + esc(g) + '">' : '') +
+          (isMgr() ? '<input type="checkbox" class="selgrp" data-to="' + esc(g) + '"' + (all ? ' checked' : '') + ' aria-label="Select all to ' + esc(g) + '">' : '') +
           (g === 'TBC' ? '<span>To <b>TBC</b> – needs destination</span>' : '<span>To <b>' + esc(g) + '</b>' + (isDl(g) ? ' <span class="dtag">dealer</span>' : '') + '</span>') + '<span class="gcount">' + items.length + '</span></div>' +
-          '<div class="tscroll"><table class="ptable fixed pend"><colgroup>' + (isRole('Admin') ? '<col class="c-ck" style="width:34px">' : '') +
+          '<div class="tscroll"><table class="ptable fixed pend"><colgroup>' + (isMgr() ? '<col class="c-ck" style="width:34px">' : '') +
           '<col class="c-dt" style="width:70px"><col class="c-ch" style="width:104px"><col class="c-md" style="width:92px"><col class="c-co" style="width:78px"><col class="c-fr" style="width:96px"><col></colgroup><thead><tr>' + (isRole('Admin') ? '<th></th>' : '') +
           '<th>Date</th><th>Chassis<span class="pc-only">/Plate</span></th><th>Model</th><th>Colour</th><th>From</th><th>Remark</th></tr></thead><tbody>';
         items.forEach(function (d) {
           var w = daysSince(d.dateAdded);
           var dn = dueIn(d), hotCls = d.urgent || (dn !== null && dn <= 0) ? ' urg' : dn === 1 ? ' due' : '';
           h += '<tr data-row="' + esc(d.id) + '" class="' + (S.selected[d.id] ? 'picked' : '') + (d.saving ? ' saving' : '') + hotCls + '">' +
-            (isRole('Admin') ? '<td class="ck"><input type="checkbox" class="sel" data-id="' + esc(d.id) + '"' + (S.selected[d.id] ? ' checked' : '') + '></td>' : '') +
+            (isMgr() ? '<td class="ck"><input type="checkbox" class="sel" data-id="' + esc(d.id) + '"' + (S.selected[d.id] ? ' checked' : '') + '></td>' : '') +
             '<td class="nowrap' + (w !== null && w > 2 ? ' late' : '') + '">' + esc(shortDate(d.dateAdded)) + (w !== null && w > 2 ? ' <span class="late-dot" title="waiting ' + w + ' days">' + w + 'd</span>' : '') + (d.saving ? ' <span class="saving-dot">saving…</span>' : '') + '</td>' +
             '<td class="nowrap mono">' + esc(d.chassis) + '</td><td class="nowrap">' + esc(d.model) + '</td><td class="nowrap">' + esc(d.color) + '</td>' +
             '<td class="from">' + esc(d.from) + '</td><td class="rmk">' + esc(d.remark) + '</td></tr>';
@@ -679,7 +690,7 @@ window.CK_BUILD = "2026-12-18T06:31:47.484Z";
         h += '</tbody></table></div>';
       });
     }
-    if (isRole('Admin')) h += '<div class="stickybar"><button class="btn primary" id="schedBtn" disabled>Add selected to today</button></div>';
+    if (isMgr()) h += '<div class="stickybar"><button class="btn primary" id="schedBtn" disabled>Add selected to today</button></div>';
     $('view').innerHTML = h;
     fitPendCols();
     updateSchedBtn();
@@ -710,8 +721,8 @@ window.CK_BUILD = "2026-12-18T06:31:47.484Z";
   function pendingActions(d) {
     var acts = '';
     if (d.to === 'TBC' && mayChooseDest(d)) acts += '<button class="btn small primary" data-act="dest" data-id="' + esc(d.id) + '">Set destination</button>';
-    if (isRole('Admin') || d.salesman === S.user.email) acts += '<button class="btn small" data-act="edit" data-id="' + esc(d.id) + '">Edit</button>';
-    if (isRole('Admin')) acts += '<button class="btn small danger" data-act="cancel" data-id="' + esc(d.id) + '">Cancel</button>';
+    if (isMgr() || d.salesman === S.user.email) acts += '<button class="btn small" data-act="edit" data-id="' + esc(d.id) + '">Edit</button>';
+    if (isMgr()) acts += '<button class="btn small danger" data-act="cancel" data-id="' + esc(d.id) + '">Cancel</button>';
     return acts;
   }
   /** Needed-by date and urgent flag (set by the salesman). "Hot" = urgent, or needed by tomorrow or earlier. */
@@ -937,7 +948,7 @@ window.CK_BUILD = "2026-12-18T06:31:47.484Z";
         var a = '<button class="btn ok small" data-act="deliver" data-id="' + esc(d.id) + '">Deliver with proof</button>' +
           '<button class="btn small" data-act="hold" data-id="' + esc(d.id) + '">' + (d.heldAt ? 'Kept where?' : 'Hold overnight') + '</button>';
         if (d.to === 'TBC' && mayChooseDest(d)) a = '<button class="btn small primary" data-act="dest" data-id="' + esc(d.id) + '">Set destination</button>' + a;
-        if (isRole('Admin')) a += '<button class="btn small" data-act="driver" data-id="' + esc(d.id) + '">Change driver</button>';
+        if (isMgr()) a += '<button class="btn small" data-act="driver" data-id="' + esc(d.id) + '">Change driver</button>';
         h += card(d, { stop: true, actions: a });
       });
     }
@@ -946,15 +957,18 @@ window.CK_BUILD = "2026-12-18T06:31:47.484Z";
       sched.forEach(function (d) {
         var a = '<button class="btn small" data-act="deliver" data-id="' + esc(d.id) + '">Deliver with proof</button>';
         if (d.to === 'TBC' && mayChooseDest(d)) a = '<button class="btn small primary" data-act="dest" data-id="' + esc(d.id) + '">Set destination</button>' + a;
-        if (isRole('Admin')) a += '<button class="btn small" data-act="driver" data-id="' + esc(d.id) + '">Change driver</button>' +
+        if (isMgr()) a += '<button class="btn small" data-act="driver" data-id="' + esc(d.id) + '">Change driver</button>' +
           '<button class="btn small danger" data-act="unschedule" data-id="' + esc(d.id) + '">Remove from today</button>';
         h += card(d, { stop: true, actions: a });
       });
-      if (isRole('Driver', 'Admin')) h += '<div class="stickybar"><button class="btn primary" id="tripBtn">Start trip (' + sched.length + ' bikes loaded)</button></div>';
+      if (isRole('Driver', 'Admin', 'Sub Admin')) h += '<div class="stickybar"><button class="btn primary" id="tripBtn">Start trip (' + sched.length + ' bikes loaded)</button></div>';
     }
     if (doneToday.length) {
       h += '<h2>Delivered today <span class="count">(' + doneToday.length + ')</span></h2>';
-      doneToday.forEach(function (d) { h += card(d, { actions: '<button class="btn small" data-act="view" data-id="' + esc(d.id) + '">View proof</button>' }); });
+      doneToday.forEach(function (d) {
+        h += card(d, { actions: '<button class="btn small" data-act="view" data-id="' + esc(d.id) + '">View proof</button>' +
+          (isMgr() ? '<button class="btn small" data-act="fix" data-id="' + esc(d.id) + '">Fix details</button>' : '') });
+      });
     }
     $('view').innerHTML = h;
   }
@@ -1010,7 +1024,7 @@ window.CK_BUILD = "2026-12-18T06:31:47.484Z";
           (x.address ? '<small>' + esc(x.address) + '</small>' : '') + '</div>';
       }).join('');
       if (!ds.length) h += '<div class="pp-none">' + (t ? 'No dealer matches "' + esc(t) + '".' : 'No dealers yet.') + '</div>';
-      if (isRole('Admin', 'Salesman')) h += '<div class="pp-item pp-new" data-new="1">+ Add new dealer' + (t && !br.length ? ' "' + esc(t) + '"' : '') + '</div>';
+      if (isRole('Admin', 'Sub Admin', 'Salesman')) h += '<div class="pp-item pp-new" data-new="1">+ Add new dealer' + (t && !br.length ? ' "' + esc(t) + '"' : '') + '</div>';
       list.innerHTML = h; list.classList.remove('hidden');
     };
     var exact = function () {
@@ -1102,7 +1116,7 @@ window.CK_BUILD = "2026-12-18T06:31:47.484Z";
       (pin ? '' : '<span class="muted" style="font-size:11px">by address</span>') + '</div>';
   }
   function mayChooseDest(d) {
-    return isRole('Admin') || d.salesman === S.user.email || (isRole('Driver') && d.driver === S.user.email);
+    return isMgr() || d.salesman === S.user.email || (isRole('Driver') && d.driver === S.user.email);
   }
   function destForm(d) {
     openModal('<h3>Set destination</h3><p>' + esc(d.model + ' ' + d.color + ' · ' + d.chassis + ' · from ' + d.from) + '</p>' +
@@ -1127,6 +1141,39 @@ window.CK_BUILD = "2026-12-18T06:31:47.484Z";
     };
     $('hHQ').onclick = function () { send('HQ'); };
     $('hLorry').onclick = function () { send('LORRY'); };
+  }
+  /** Admin / Sub Admin: correct a delivered job. Proof photo, signature and GPS are not touched. */
+  function fixForm(d) {
+    var vs = (S.lists && S.lists.vehicles) || [];
+    var vOpts = vs.map(function (v) { return { value: v.plate, label: v.plate + (v.type ? ' – ' + v.type : '') }; });
+    if (d.vehicle && !vs.some(function (v) { return v.plate === d.vehicle; })) vOpts.unshift({ value: d.vehicle, label: d.vehicle + ' (retired)' });
+    openModal('<h3>Fix delivered job</h3><p class="muted" style="font-size:13px">For mistakes found after delivery. Every change is recorded with your name. Proof photo and signature stay as they are.</p>' +
+      '<div class="row"><label>Motor model<input id="xfModel" maxlength="40" autocapitalize="characters" value="' + esc(d.model) + '"></label>' +
+      '<label>Colour<input id="xfColor" maxlength="40" autocapitalize="characters" value="' + esc(d.color) + '"></label></div>' +
+      '<label>Chassis / plate no.<input id="xfChassis" autocapitalize="characters" maxlength="20" value="' + esc(d.chassis) + '"></label>' +
+      placeField('xfFrom', 'From', d.from, 'from') + placeField('xfTo', 'To', d.to, 'to') +
+      '<div class="row"><label>Driver<select id="xfDriver">' + opts(driverChoices(), d.driver, 'No driver') + '</select></label>' +
+      '<label>Vehicle<select id="xfVeh">' + opts(vOpts, d.vehicle, 'No vehicle') + '</select></label></div>' +
+      '<div class="row"><label>Delivered on<input id="xfDate" type="date" max="' + esc(S.today) + '" min="' + esc(d.dateAdded || '') + '" value="' + esc(d.deliveryDate) + '"></label>' +
+      '<label>Needed by<input id="xfNeed" type="date" value="' + esc(d.neededBy || '') + '"></label></div>' +
+      '<label class="urgbox"><input type="checkbox" id="xfUrgent" style="width:auto"' + (d.urgent ? ' checked' : '') + '> Was urgent</label>' +
+      '<label>Remark<textarea id="xfRemark" maxlength="500">' + esc(d.remark || '') + '</textarea></label>' +
+      '<div class="foot"><button class="btn" data-close>Close</button><button class="btn primary" id="xfSave">Save fix</button></div>');
+    wirePlace('xfFrom', 'from', function () { return $('xfTo').value; });
+    wirePlace('xfTo', 'to', function () { return $('xfFrom').value; });
+    $('xfChassis').addEventListener('input', function () { var el = this, c = el.value.toUpperCase().replace(/\s+/g, ''); if (c !== el.value) el.value = c; });
+    $('xfSave').onclick = function () {
+      var p = { id: d.id, model: $('xfModel').value.trim().toUpperCase(), color: $('xfColor').value.trim().toUpperCase(), chassis: $('xfChassis').value,
+        from: $('xfFrom').value, to: $('xfTo').value, driver: $('xfDriver').value, vehicle: $('xfVeh').value, deliveryDate: $('xfDate').value,
+        neededBy: $('xfNeed').value || '', urgent: $('xfUrgent').checked, remark: $('xfRemark').value };
+      if (!p.model || !p.color || !p.chassis) { toast('Fill in model, colour and chassis.', true); return; }
+      if (!p.from || !p.to || p.to === 'TBC') { toast('Choose From and To (not TBC).', true); return; }
+      call('fixDelivered', p).then(function (r) {
+        closeModal();
+        toast(r.changed.length ? 'Fixed: ' + r.changed.join(', ') : 'Nothing changed');
+        if (S.tab === 'history' && H.items) searchHistory(); else afterWrite();
+      });
+    };
   }
   function driverForm(d) {
     openModal('<h3>Change driver</h3><p>' + esc(d.model + ' ' + d.color + ' · ' + d.chassis + ' → ' + d.to) + '</p>' +
@@ -1291,7 +1338,10 @@ window.CK_BUILD = "2026-12-18T06:31:47.484Z";
   });
   function drawHistory() {
     var h = '<div class="muted" style="margin-bottom:8px">' + H.total + ' found' + (H.total > H.items.length ? ' (showing ' + H.items.length + ')' : '') + '</div>';
-    H.items.forEach(function (d) { h += card(d, { actions: '<button class="btn small" data-act="viewh" data-id="' + esc(d.id) + '">Details</button>' }); });
+    H.items.forEach(function (d) {
+      h += card(d, { actions: '<button class="btn small" data-act="viewh" data-id="' + esc(d.id) + '">Details</button>' +
+        (isMgr() && d.status === 'Delivered' ? '<button class="btn small" data-act="fixh" data-id="' + esc(d.id) + '">Fix details</button>' : '') });
+    });
     if (!H.items.length) h += '<div class="empty">No deliveries found.</div>';
     $('hRes').innerHTML = h;
   }
@@ -1655,7 +1705,7 @@ window.CK_BUILD = "2026-12-18T06:31:47.484Z";
     openModal('<h3>' + (isNew ? 'Add user' : 'Edit user') + '</h3>' +
       '<label>Email<input id="uEmail" type="email" value="' + esc(u.email || '') + '"' + (isNew ? '' : ' disabled') + '></label>' +
       '<label>Name<input id="uName" value="' + esc(u.name || '') + '"></label>' +
-      '<div class="row"><label>Role<select id="uRole">' + opts(['Admin', 'Salesman', 'Driver'], u.role, 'Role') + '</select></label>' +
+      '<div class="row"><label>Role<select id="uRole">' + opts(['Admin', 'Sub Admin', 'Salesman', 'Driver'], u.role, 'Role') + '</select></label>' +
       '<label>Branch<select id="uBranch">' + opts(branches, u.branch, 'Branch') + '</select></label></div>' +
       '<label><input type="checkbox" id="uActive" style="width:auto"' + (u.active ? ' checked' : '') + '> Active (can sign in)</label>' +
       '<div class="foot"><button class="btn" data-close>Close</button><button class="btn primary" id="uSave">Save</button></div>');
@@ -1732,9 +1782,10 @@ window.CK_BUILD = "2026-12-18T06:31:47.484Z";
     var act = t.closest('[data-act]');
     if (act) {
       var id = act.getAttribute('data-id'), a = act.getAttribute('data-act');
-      var d = a === 'viewh' ? (H.items || []).filter(function (x) { return x.id === id; })[0] : byId(id);
+      var d = a === 'viewh' || a === 'fixh' ? (H.items || []).filter(function (x) { return x.id === id; })[0] : byId(id);
       if (!d) return;
       if (a === 'edit') return deliveryForm(d);
+      if (a === 'fix' || a === 'fixh') return fixForm(d);
       if (a === 'cancel') return cancelForm(d);
       if (a === 'deliver') return deliverForm(d);
       if (a === 'hold') return holdForm(d);
@@ -1771,7 +1822,7 @@ window.CK_BUILD = "2026-12-18T06:31:47.484Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '26';
+  var APP_VERSION = '27';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
