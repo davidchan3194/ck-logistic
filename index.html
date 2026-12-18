@@ -242,7 +242,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-18T07:13:39.960Z";
+window.CK_BUILD = "2026-12-18T08:19:42.653Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -1099,7 +1099,7 @@ window.CK_BUILD = "2026-12-18T07:13:39.960Z";
   /** Address / phone line for a dealer on a card, so the driver knows where to go. */
   function dealerLine(label, dir) {
     var x = dealerOf(label);
-    if (!x || !(x.address || x.phone || x.contact || x.pin)) return '';
+    if (!x || !(x.address || x.phone || x.contact || x.pin || x.pinUrl)) return '';
     return '<div class="sub dealer-info">' + dir + ' <b>' + esc(x.label) + '</b>' +
       (x.address ? ': ' + esc(x.address) : '') +
       (x.phone ? ' · <a href="tel:' + esc(x.phone.replace(/[^0-9+]/g, '')) + '">' + esc(x.phone) + '</a>' : '') +
@@ -1108,12 +1108,14 @@ window.CK_BUILD = "2026-12-18T07:13:39.960Z";
   /** Google Maps and Waze buttons for a dealer: the map pin when there is one (exact), else the address. */
   function navButtons(x) {
     var pin = /^(-?[\d.]+), (-?[\d.]+)$/.exec(x.pin || '');
-    if (!pin && !x.address) return '';
-    var gm = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(pin ? pin[1] + ',' + pin[2] : x.address);
+    if (!pin && !x.address && !x.pinUrl) return '';
+    // A pasted Google Maps share link opens the exact place; Waze has no use for it, so Waze goes by coordinates or address.
+    var gm = !pin && x.pinUrl ? x.pinUrl : 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(pin ? pin[1] + ',' + pin[2] : x.address);
+    if (!pin && !x.address) return '<div class="navbtns"><a class="btn small" href="' + esc(gm) + '" target="_blank" rel="noopener">Google Maps</a></div>';
     var wz = pin ? 'https://waze.com/ul?ll=' + pin[1] + ',' + pin[2] + '&navigate=yes' : 'https://waze.com/ul?q=' + encodeURIComponent(x.address) + '&navigate=yes';
-    return '<div class="navbtns"><a class="btn small" href="' + gm + '" target="_blank" rel="noopener">Google Maps</a>' +
+    return '<div class="navbtns"><a class="btn small" href="' + esc(gm) + '" target="_blank" rel="noopener">Google Maps</a>' +
       '<a class="btn small" href="' + wz + '" target="_blank" rel="noopener">Waze</a>' +
-      (pin ? '' : '<span class="muted" style="font-size:11px">by address</span>') + '</div>';
+      (pin ? '' : '<span class="muted" style="font-size:11px">' + (x.pinUrl ? 'Waze by address' : 'by address') + '</span>') + '</div>';
   }
   function mayChooseDest(d) {
     return isMgr() || d.salesman === S.user.email || (isRole('Driver') && d.driver === S.user.email);
@@ -1822,7 +1824,7 @@ window.CK_BUILD = "2026-12-18T07:13:39.960Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '27';
+  var APP_VERSION = '28';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
