@@ -265,7 +265,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-18T09:34:27.063Z";
+window.CK_BUILD = "2026-12-18T09:41:14.266Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -1254,6 +1254,7 @@ window.CK_BUILD = "2026-12-18T09:34:27.063Z";
   }
   /** Admin / Sub Admin: correct a delivered job. Proof photo, signature and GPS are not touched. */
   function fixForm(d) {
+    var hasNext = S.deliveries.some(function (x) { return x.legOf === d.id && x.status !== 'Cancelled'; });
     var vs = (S.lists && S.lists.vehicles) || [];
     var vOpts = vs.map(function (v) { return { value: v.plate, label: v.plate + (v.type ? ' – ' + v.type : '') }; });
     if (d.vehicle && !vs.some(function (v) { return v.plate === d.vehicle; })) vOpts.unshift({ value: d.vehicle, label: d.vehicle + ' (retired)' });
@@ -1262,6 +1263,10 @@ window.CK_BUILD = "2026-12-18T09:34:27.063Z";
       '<label>Colour<input id="xfColor" maxlength="40" autocapitalize="characters" value="' + esc(d.color) + '"></label></div>' +
       '<label>Chassis / plate no.<input id="xfChassis" autocapitalize="characters" maxlength="20" value="' + esc(d.chassis) + '"></label>' +
       placeField('xfFrom', 'From', d.from, 'from') + placeField('xfTo', 'To', d.to, 'to') +
+      (hasNext ? '<p class="muted" style="font-size:12px">This bike already has a next leg in the list.</p>'
+        : '<div class="hubbox"><label class="urgbox" style="margin:0"><input type="checkbox" id="xfContOn" style="width:auto"> Only dropped at an interchange – bike still has to go on</label>' +
+          '<div id="xfContWrap" class="hidden"><p class="muted" style="font-size:12px;margin:6px 0">Set <b>To</b> above to the branch where it was left (e.g. TPP). A new job from there appears in Pending.</p>' +
+          placeField('xfCont', 'Still has to go to', '', 'to') + '</div></div>') +
       '<div class="row"><label>Driver<select id="xfDriver">' + opts(driverChoices(), d.driver, 'No driver') + '</select></label>' +
       '<label>Vehicle<select id="xfVeh">' + opts(vOpts, d.vehicle, 'No vehicle') + '</select></label></div>' +
       '<div class="row"><label>Delivered on<input id="xfDate" type="date" max="' + esc(S.today) + '" min="' + esc(d.dateAdded || '') + '" value="' + esc(d.deliveryDate) + '"></label>' +
@@ -1271,16 +1276,29 @@ window.CK_BUILD = "2026-12-18T09:34:27.063Z";
       '<div class="foot"><button class="btn" data-close>Close</button><button class="btn primary" id="xfSave">Save fix</button></div>');
     wirePlace('xfFrom', 'from', function () { return $('xfTo').value; });
     wirePlace('xfTo', 'to', function () { return $('xfFrom').value; });
+    if ($('xfContOn')) {
+      wirePlace('xfCont', 'to', function () { return $('xfTo').value; });
+      $('xfContOn').onchange = function () {
+        $('xfContWrap').classList.toggle('hidden', !this.checked);
+        // the usual case: it was booked to its final stop, so that is where it still has to go
+        if (this.checked && !$('xfCont').value && $('xfTo').value) { $('xfCont').value = $('xfTo').value; $('xfContQ').value = placeName($('xfTo').value); }
+      };
+    }
     $('xfChassis').addEventListener('input', function () { var el = this, c = el.value.toUpperCase().replace(/\s+/g, ''); if (c !== el.value) el.value = c; });
     $('xfSave').onclick = function () {
       var p = { id: d.id, model: $('xfModel').value.trim().toUpperCase(), color: $('xfColor').value.trim().toUpperCase(), chassis: $('xfChassis').value,
         from: $('xfFrom').value, to: $('xfTo').value, driver: $('xfDriver').value, vehicle: $('xfVeh').value, deliveryDate: $('xfDate').value,
-        neededBy: $('xfNeed').value || '', urgent: $('xfUrgent').checked, remark: $('xfRemark').value };
+        neededBy: $('xfNeed').value || '', urgent: $('xfUrgent').checked, remark: $('xfRemark').value,
+        continueTo: $('xfContOn') && $('xfContOn').checked ? $('xfCont').value : '' };
+      if ($('xfContOn') && $('xfContOn').checked) {
+        if (!p.continueTo) { toast('Choose where the bike still has to go.', true); return; }
+        if (p.continueTo === p.to) { toast('Change To to the branch where the bike was left (e.g. TPP).', true); return; }
+      }
       if (!p.model || !p.color || !p.chassis) { toast('Fill in model, colour and chassis.', true); return; }
       if (!p.from || !p.to || p.to === 'TBC') { toast('Choose From and To (not TBC).', true); return; }
       call('fixDelivered', p).then(function (r) {
         closeModal();
-        toast(r.changed.length ? 'Fixed: ' + r.changed.join(', ') : 'Nothing changed');
+        toast(r.next ? 'Fixed. New job ' + p.to + ' → ' + p.continueTo + ' added to Pending.' : r.changed.length ? 'Fixed: ' + r.changed.join(', ') : 'Nothing changed');
         if (S.tab === 'history' && H.items) searchHistory(); else afterWrite();
       });
     };
@@ -1949,7 +1967,7 @@ window.CK_BUILD = "2026-12-18T09:34:27.063Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '32';
+  var APP_VERSION = '33';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
