@@ -95,6 +95,8 @@
   .pp-foot { display: flex; gap: 8px; margin-top: 10px; }
   .pp-foot .btn { flex: 1; }
   .dealer-info a { color: var(--blue); }
+  .navbtns { display: flex; gap: 6px; align-items: center; margin-top: 5px; }
+  .navbtns .btn { color: var(--ink); text-decoration: none; }
   .dtag { font-size: 11px; font-weight: 600; color: #6d28d9; background: #ede9fe; border-radius: 6px; padding: 1px 6px; }
   .stop { min-width: 34px; height: 34px; border-radius: 50%; background: var(--ink); color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 700; }
   .empty { text-align: center; color: var(--muted); padding: 30px 10px; }
@@ -226,7 +228,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-17T19:19:03.849Z";
+window.CK_BUILD = "2026-12-18T05:23:33.224Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -1002,12 +1004,23 @@ window.CK_BUILD = "2026-12-17T19:19:03.849Z";
         '<label>Address <span class="muted">(optional, for the driver)</span><input id="' + id + 'Ad" maxlength="200"></label>' +
         '<div class="row"><label>Phone <span class="muted">(optional)</span><input id="' + id + 'Ph" inputmode="tel" maxlength="40"></label>' +
         '<label>Contact person <span class="muted">(optional)</span><input id="' + id + 'Co" maxlength="60"></label></div>' +
+        '<label>Map pin <span class="muted">(optional, exact spot for Google Maps / Waze)</span></label>' +
+        '<div class="row"><input id="' + id + 'Pin" maxlength="300" placeholder="3.0257, 101.6149 or a Google Maps link">' +
+        '<button type="button" class="btn small" style="flex:0 0 auto;margin-top:4px" id="' + id + 'Here">Use my location</button></div>' +
         '<div class="pp-foot"><button type="button" class="btn" id="' + id + 'X">Back</button><button type="button" class="btn primary" id="' + id + 'G">Add dealer</button></div></div>';
       $(id + 'N').focus();
       $(id + 'X').onclick = function () { add.innerHTML = ''; q.focus(); };
+      $(id + 'Here').onclick = function () {
+        if (!navigator.geolocation) { toast('This phone cannot give its location.', true); return; }
+        toast('Getting your location…');
+        navigator.geolocation.getCurrentPosition(function (pos) {
+          $(id + 'Pin').value = pos.coords.latitude.toFixed(6) + ', ' + pos.coords.longitude.toFixed(6);
+          toast('Location filled in. Only use this when you are at the dealer.');
+        }, function () { toast('Could not get your location. Turn on location for this app and try again.', true); }, { enableHighAccuracy: true, timeout: 15000 });
+      };
       $(id + 'G').onclick = function () {
         var p = { dealer: $(id + 'N').value.trim().toUpperCase(), location: $(id + 'Lo').value.trim().toUpperCase(),
-          address: $(id + 'Ad').value.trim(), phone: $(id + 'Ph').value.trim(), contact: $(id + 'Co').value.trim() };
+          address: $(id + 'Ad').value.trim(), phone: $(id + 'Ph').value.trim(), contact: $(id + 'Co').value.trim(), pin: $(id + 'Pin').value.trim() };
         if (!p.dealer) { toast('Type the dealer name.', true); return; }
         if (/[()]/.test(p.dealer + p.location)) { toast('Leave out brackets: put the area in the Area box.', true); return; }
         $(id + 'G').disabled = true;
@@ -1024,11 +1037,21 @@ window.CK_BUILD = "2026-12-17T19:19:03.849Z";
   /** Address / phone line for a dealer on a card, so the driver knows where to go. */
   function dealerLine(label, dir) {
     var x = dealerOf(label);
-    if (!x || !(x.address || x.phone || x.contact)) return '';
+    if (!x || !(x.address || x.phone || x.contact || x.pin)) return '';
     return '<div class="sub dealer-info">' + dir + ' <b>' + esc(x.label) + '</b>' +
-      (x.address ? ': <a href="https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(x.address) + '" target="_blank" rel="noopener">' + esc(x.address) + '</a>' : '') +
+      (x.address ? ': ' + esc(x.address) : '') +
       (x.phone ? ' · <a href="tel:' + esc(x.phone.replace(/[^0-9+]/g, '')) + '">' + esc(x.phone) + '</a>' : '') +
-      (x.contact ? ' · ' + esc(x.contact) : '') + '</div>';
+      (x.contact ? ' · ' + esc(x.contact) : '') + navButtons(x) + '</div>';
+  }
+  /** Google Maps and Waze buttons for a dealer: the map pin when there is one (exact), else the address. */
+  function navButtons(x) {
+    var pin = /^(-?[\d.]+), (-?[\d.]+)$/.exec(x.pin || '');
+    if (!pin && !x.address) return '';
+    var gm = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(pin ? pin[1] + ',' + pin[2] : x.address);
+    var wz = pin ? 'https://waze.com/ul?ll=' + pin[1] + ',' + pin[2] + '&navigate=yes' : 'https://waze.com/ul?q=' + encodeURIComponent(x.address) + '&navigate=yes';
+    return '<div class="navbtns"><a class="btn small" href="' + gm + '" target="_blank" rel="noopener">Google Maps</a>' +
+      '<a class="btn small" href="' + wz + '" target="_blank" rel="noopener">Waze</a>' +
+      (pin ? '' : '<span class="muted" style="font-size:11px">by address</span>') + '</div>';
   }
   function mayChooseDest(d) {
     return isRole('Admin') || d.salesman === S.user.email || (isRole('Driver') && d.driver === S.user.email);
@@ -1176,6 +1199,7 @@ window.CK_BUILD = "2026-12-17T19:19:03.849Z";
       (d.remark ? '<div class="k">Remark</div><div>' + esc(d.remark) + '</div>' : '') +
       (d.cancelReason ? '<div class="k">Cancel reason</div><div>' + esc(d.cancelReason) + '</div>' : '') +
       '</div>' +
+      (d.status !== 'Delivered' && d.status !== 'Cancelled' ? dealerLine(d.from, 'Collect at') + dealerLine(d.to, 'Deliver to') : '') +
       (d.hasPhoto ? '<img id="vPhoto" class="proof" alt="Proof photo">' : '') +
       (d.hasSig ? '<img id="vSig" class="proof" alt="Signature">' : '') +
       (!d.hasPhoto && !d.hasSig && d.status === 'Delivered' ? '<p class="muted">No proof saved for this delivery.</p>' : '') +
@@ -1464,7 +1488,7 @@ window.CK_BUILD = "2026-12-17T19:19:03.849Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '22';
+  var APP_VERSION = '23';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
