@@ -228,7 +228,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-18T05:23:33.224Z";
+window.CK_BUILD = "2026-12-18T05:33:41.563Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -1299,7 +1299,8 @@ window.CK_BUILD = "2026-12-18T05:23:33.224Z";
         '<div class="tile"><div class="v">' + (s.avgLeadDays === null ? '–' : s.avgLeadDays) + '</div><div class="l">Avg days, added → delivered</div></div>' +
         '<div class="tile"><div class="v">' + s.open + '</div><div class="l">Open now</div></div>' +
         '<div class="tile"><div class="v">' + (s.delivered ? Math.round(100 * s.withProof / s.delivered) + '%' : '–') + '</div><div class="l">Delivered with photo + signature</div></div></div>' +
-        driverTables(s.drivers, s.month) +
+        driverTables(s.drivers, s.month, s.distance) +
+        distanceSection(s.distance) +
         '<h2>Open deliveries by waiting time</h2>' + bars(aging) +
         '<h2>Delivered to branch</h2>' + (s.byTo.length ? bars(s.byTo) : '<div class="empty">None this month.</div>') +
         '<h2>Delivered from branch</h2>' + (s.byFrom.length ? bars(s.byFrom) : '<div class="empty">None this month.</div>') +
@@ -1307,27 +1308,58 @@ window.CK_BUILD = "2026-12-18T05:23:33.224Z";
     })();
   }
 
+  /** Distance and rough cost: each delivery counted as a return trip (From -> To and back). */
+  function rm(n) { return n === null || n === undefined ? '–' : 'RM ' + Number(n).toFixed(2); }
+  function km(n) { return n === null || n === undefined ? '–' : (Math.round(n * 10) / 10) + ' km'; }
+  function distanceSection(ds) {
+    if (!ds) return '';
+    var h = '<h2>Distance and cost</h2>' +
+      '<div class="tiles"><div class="tile"><div class="v">' + km(ds.km) + '</div><div class="l">Driven, return trips (' + ds.known + ' deliveries)</div></div>' +
+      '<div class="tile"><div class="v">' + (ds.rate === null ? '–' : rm(ds.cost)) + '</div><div class="l">' +
+      (ds.rate === null ? 'Rough cost: type the cost per km in the sheet\'s Settings tab' : 'Rough cost at ' + rm(ds.rate) + ' per km') + '</div></div></div>';
+    if (ds.unknown) h += '<p class="muted" style="font-size:13px">' + ds.unknown + ' deliver' + (ds.unknown === 1 ? 'y has' : 'ies have') +
+      ' no distance yet' + (ds.pending ? ' (still looking some up, open Stats again in a minute)' : '') +
+      '. Add the missing address (Branches or Dealers tab) or type the km in the Distances tab.</p>';
+    if (!ds.byRoute.length) return h;
+    h += '<div class="tscroll"><table class="ptable stat"><thead><tr><th>Route</th><th class="num">Jobs</th><th class="num">One way</th>' +
+      '<th class="num">Total km</th>' + (ds.rate === null ? '' : '<th class="num">Cost</th>') + '</tr></thead><tbody>';
+    ds.byRoute.forEach(function (r) {
+      h += '<tr><td class="nowrap">' + esc(r.route) + '</td><td class="num">' + r.n + '</td><td class="num">' + km(r.oneWay) + '</td>' +
+        '<td class="num">' + (r.km === null ? '<span class="muted" title="' + esc(r.note) + '">?</span>' : km(r.km)) + '</td>' +
+        (ds.rate === null ? '' : '<td class="num">' + rm(r.cost) + '</td>') + '</tr>';
+    });
+    h += '<tr class="total"><td>Total</td><td class="num">' + (ds.known + ds.unknown) + '</td><td></td><td class="num">' + km(ds.km) + '</td>' +
+      (ds.rate === null ? '' : '<td class="num">' + rm(ds.cost) + '</td>') + '</tr></tbody></table></div>';
+    return h;
+  }
   function monthLabel(ym) {
     var n = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
     return n[Number(ym.slice(5, 7)) - 1] + ' ' + ym.slice(2, 4);
   }
-  function driverTables(dr, month) {
+  function driverTables(dr, month, ds) {
+    var dk = function (r) { return ds && ds.byDriver ? ds.byDriver[r.email || ''] : null; };
+    var showCost = ds && ds.rate !== null;
     if (!dr || !dr.rows.length) return '<h2>Jobs by driver</h2><div class="empty">No delivered jobs in the last 6 months.</div>';
     var cur = dr.rows.filter(function (r) { return r.jobs > 0; });
     var h = '<h2>Jobs by driver — ' + esc(monthLabel(month)) + '</h2>';
     if (!cur.length) h += '<div class="empty">No delivered jobs this month.</div>';
     else {
       h += '<div class="tscroll"><table class="ptable stat"><thead><tr><th>Driver</th><th class="num">Jobs</th><th class="num">Days worked</th>' +
-        '<th class="num">Jobs / day</th><th class="num">With proof</th><th class="num">Avg wait (days)</th><th>Branches</th></tr></thead><tbody>';
+        '<th class="num">Jobs / day</th><th class="num">With proof</th><th class="num">Avg wait (days)</th>' +
+        (ds ? '<th class="num">Km</th>' + (showCost ? '<th class="num">Cost</th>' : '') : '') + '<th>Branches</th></tr></thead><tbody>';
       var tot = { jobs: 0, proof: 0 };
       cur.forEach(function (r) {
         tot.jobs += r.jobs; tot.proof += r.proof;
         h += '<tr><td class="nowrap"><b>' + esc(r.driver) + '</b></td><td class="num"><b>' + r.jobs + '</b></td><td class="num">' + r.days + '</td>' +
           '<td class="num">' + r.perDay + '</td><td class="num">' + Math.round(100 * r.proof / r.jobs) + '%</td>' +
-          '<td class="num">' + (r.avgLeadDays === null ? '–' : r.avgLeadDays) + '</td><td class="rmk">' + esc(r.branches.join(', ')) + '</td></tr>';
+          '<td class="num">' + (r.avgLeadDays === null ? '–' : r.avgLeadDays) + '</td>' +
+          (ds ? '<td class="num">' + (dk(r) ? km(dk(r).km) + (dk(r).unknown ? '<span class="muted" title="' + dk(r).unknown + ' without distance">*</span>' : '') : '–') + '</td>' +
+            (showCost ? '<td class="num">' + (dk(r) ? rm(dk(r).cost) : '–') + '</td>' : '') : '') +
+          '<td class="rmk">' + esc(r.branches.join(', ')) + '</td></tr>';
       });
       h += '<tr class="total"><td>Total</td><td class="num">' + tot.jobs + '</td><td></td><td></td><td class="num">' +
-        Math.round(100 * tot.proof / tot.jobs) + '%</td><td></td><td></td></tr></tbody></table></div>';
+        Math.round(100 * tot.proof / tot.jobs) + '%</td><td></td>' +
+        (ds ? '<td class="num">' + km(ds.km) + '</td>' + (showCost ? '<td class="num">' + rm(ds.cost) + '</td>' : '') : '') + '<td></td></tr></tbody></table></div>';
     }
     h += '<h2>Driver trend — last 6 months</h2><div class="tscroll"><table class="ptable stat"><thead><tr><th>Driver</th>' +
       dr.months.map(function (m) { return '<th class="num">' + esc(monthLabel(m)) + '</th>'; }).join('') + '<th class="num">Total</th></tr></thead><tbody>';
@@ -1488,7 +1520,7 @@ window.CK_BUILD = "2026-12-18T05:23:33.224Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '23';
+  var APP_VERSION = '24';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
