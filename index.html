@@ -198,6 +198,9 @@
   .ptable .tag.via, .tag.via { display: inline-block; border-radius: 6px; padding: 0 5px; font-size: 10.5px; font-weight: 700; background: #ede9fe; color: #5b21b6; }
   .hubbox .urgbox { color: inherit; font-weight: 600; }
   .hubbox { background: #f5f3ff; border: 1px solid #ddd6fe; border-radius: 10px; padding: 8px 10px; margin: 6px 0 10px; }
+  .bulklist { max-height: 160px; overflow: auto; font-size: 12.5px; border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; margin: 6px 0 8px; background: #fafbfc; }
+  .bulklist div { padding: 2px 0; }
+  .tgrp input.dselgrp { width: 18px; height: 18px; margin: 0; }
   /* Today overview */
   .tiles.t3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
   .tiles.t3 .tile { padding: 8px 10px; min-width: 0; }
@@ -265,7 +268,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-18T09:41:14.266Z";
+window.CK_BUILD = "2026-12-18T10:10:51.189Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -480,7 +483,7 @@ window.CK_BUILD = "2026-12-18T09:41:14.266Z";
   function refreshQueue() {
     return Q.all().then(function (items) {
       S.queued = {};
-      items.forEach(function (it) { S.queued[it.id] = it; });
+      items.forEach(function (it) { (it.ids || [it.id]).forEach(function (id) { S.queued[id] = it; }); });
       var n = items.length, bar = $('qbar');
       if (!n) { bar.classList.add('hidden'); clearInterval(flushTimer); flushTimer = null; return items; }
       bar.classList.remove('hidden');
@@ -498,8 +501,8 @@ window.CK_BUILD = "2026-12-18T09:41:14.266Z";
     return refreshQueue().then(function (items) {
       return items.reduce(function (p, it) {
         return p.then(function () {
-          return rawApi('deliver', Object.assign({}, it.payload, { queued: true })).then(function (res) {
-            if (res && res.ok) { sent++; if (res.boot) { applyBoot(res.boot); S.bootFresh = true; } return Q.del(it.id); }
+          return rawApi(it.action || 'deliver', Object.assign({}, it.payload, { queued: true })).then(function (res) {
+            if (res && res.ok) { sent += it.ids ? it.ids.length : 1; if (res.boot) { applyBoot(res.boot); S.bootFresh = true; } return Q.del(it.id); }
             if (res && res.auth) { var a = new Error('auth'); a.auth = true; throw a; }
             var msg = (res && res.error) || 'Unknown error';
             if (/busy|try again|timed out|service|server/i.test(msg)) { var b = new Error(msg); b.network = true; throw b; }
@@ -604,7 +607,7 @@ window.CK_BUILD = "2026-12-18T09:41:14.266Z";
   function markSticky() { document.body.classList.toggle('has-sticky', !!document.querySelector('#view .stickybar')); }
   if (window.MutationObserver && $('view')) new MutationObserver(markSticky).observe($('view'), { childList: true });
   function go(tab) {
-    S.tab = tab; S.selected = {};
+    S.tab = tab; S.selected = {}; S.dsel = {};
     Array.prototype.forEach.call($('tabs').children, function (b) { b.classList.toggle('on', b.getAttribute('data-tab') === tab); });
     ({ pending: renderPending, today: renderToday, loading: renderLoading, history: renderHistory, stats: renderStats, more: renderMore }[tab])();
     window.scrollTo(0, 0);
@@ -995,19 +998,23 @@ window.CK_BUILD = "2026-12-18T09:41:14.266Z";
     groups.forEach(function (g) {
       var list = by[g], stop = list[0].stop, x = dealerOf(g);
       var nav = kind !== 'done' && x ? navButtons(x).replace('class="navbtns"', 'class="navbtns tight"') : '';
-      h += '<div class="grp tgrp' + (g === 'TBC' ? ' tbc' : '') + '">' + (kind !== 'done' && stop ? '<span class="stopno">' + esc(stop) + '</span>' : '') +
+      var tick = isMgr() && kind !== 'done', allOn = tick && list.every(function (d) { return S.dsel[d.id]; });
+      h += '<div class="grp tgrp' + (g === 'TBC' ? ' tbc' : '') + '">' +
+        (tick ? '<input type="checkbox" class="dselgrp" data-ids="' + esc(list.map(function (d) { return d.id; }).join(',')) + '"' + (allOn ? ' checked' : '') + ' aria-label="Tick all to ' + esc(g) + '">' : '') +
+        (kind !== 'done' && stop ? '<span class="stopno">' + esc(stop) + '</span>' : '') +
         '<span>' + (g === 'TBC' ? '<b>TBC</b> – needs destination' : 'To <b>' + esc(g) + '</b>' + (x ? ' <span class="dtag">dealer</span>' : '')) + '</span>' +
         '<span class="gcount">' + list.length + '</span></div>' + nav +
-        '<div class="tscroll"><table class="ptable fixed pend today"><colgroup><col class="c-ch" style="width:104px"><col class="c-md" style="width:110px"><col class="c-co" style="width:90px">' +
+        '<div class="tscroll"><table class="ptable fixed pend today"><colgroup>' + (tick ? '<col class="c-ck" style="width:34px">' : '') + '<col class="c-ch" style="width:104px"><col class="c-md" style="width:110px"><col class="c-co" style="width:90px">' +
         '<col class="c-fr" style="width:110px">' + (showDrv ? '<col class="c-dv" style="width:80px">' : '') + '<col></colgroup><thead><tr>' +
-        '<th>Chassis</th><th>Model</th><th>Colour</th><th>From</th>' + (showDrv ? '<th>Driver</th>' : '') + '<th>' + (kind === 'done' ? 'Time' : 'Note') + '</th></tr></thead><tbody>';
+        (tick ? '<th></th>' : '') + '<th>Chassis</th><th>Model</th><th>Colour</th><th>From</th>' + (showDrv ? '<th>Driver</th>' : '') + '<th>' + (kind === 'done' ? 'Time' : 'Note') + '</th></tr></thead><tbody>';
       list.forEach(function (d) {
         var dn = dueIn(d), hot = kind !== 'done' && (d.urgent || (dn !== null && dn <= 0));
         var note = kind === 'done' ? (d.deliveredAt || '').slice(11, 16)
           : d.heldAt ? '<span class="tag held">Held ' + (d.heldAt === 'HQ' ? 'HQ' : 'lorry') + '</span>'
           : hot ? '<span class="tag hot">' + (d.urgent ? 'URGENT' : dn < 0 ? 'Late' : 'Today') + '</span>' : esc(d.remark || '');
         if (thenTo(d)) note = '<span class="tag via">&rarr; ' + esc(thenTo(d)) + '</span> ' + note;
-        h += '<tr data-trow="' + esc(d.id) + '" class="' + (hot ? 'urg' : '') + '">' +
+        h += '<tr data-trow="' + esc(d.id) + '" class="' + (hot ? 'urg' : '') + (tick && S.dsel[d.id] ? ' picked' : '') + '">' +
+          (tick ? '<td class="ck"><input type="checkbox" class="dsel" data-id="' + esc(d.id) + '"' + (S.dsel[d.id] ? ' checked' : '') + '></td>' : '') +
           '<td class="mono">' + esc(d.chassis) + '</td><td>' + esc(d.model) + '</td><td>' + esc(d.color) + '</td><td class="from">' + esc(d.from) + '</td>' +
           (showDrv ? '<td>' + esc(shortName(d.driver)) + '</td>' : '') + '<td class="rmk">' + note + '</td></tr>';
       });
@@ -1071,8 +1078,13 @@ window.CK_BUILD = "2026-12-18T09:41:14.266Z";
       h += '<h2>Scheduled <span class="count">(' + sched.length + ')</span></h2>';
       if (!cards) h += todayTable(sched, 'sched');
       else sched.forEach(function (d) { h += card(d, { stop: true, actions: schedActions(d) }); });
-      if (isRole('Driver', 'Admin', 'Sub Admin')) h += '<div class="stickybar"><button class="btn primary" id="tripBtn">Start trip' + (isMgr() && S.todayDriver !== 'ALL' && S.todayDriver !== '-' ? ' for ' + esc(shortName(S.todayDriver)) : '') + ' (' + sched.length + ' bikes loaded)</button></div>';
     }
+    // Ticked bikes that are still open (a refresh may have delivered or moved some).
+    Object.keys(S.dsel).forEach(function (id) { if (!list.some(function (d) { return d.id === id; })) delete S.dsel[id]; });
+    var nTick = Object.keys(S.dsel).length;
+    var tripB = sched.length && isRole('Driver', 'Admin', 'Sub Admin') ? '<button class="btn primary" id="tripBtn">Start trip' + (isMgr() && S.todayDriver !== 'ALL' && S.todayDriver !== '-' ? ' for ' + esc(shortName(S.todayDriver)) : '') + ' (' + sched.length + ' bikes loaded)</button>' : '';
+    var bulkB = nTick ? '<button class="btn ok" id="bulkBtn">Deliver ' + nTick + ' ticked (one proof)</button>' : '';
+    if (tripB || bulkB) h += '<div class="stickybar">' + (bulkB || tripB) + '</div>';
     if (doneToday.length) {
       h += '<h2>Delivered today <span class="count">(' + doneToday.length + ')</span></h2>';
       if (!cards) h += todayTable(doneToday, 'done');
@@ -1327,6 +1339,70 @@ window.CK_BUILD = "2026-12-18T09:41:14.266Z";
   }
 
   /* ---------------- Proof of delivery ---------------- */
+  /** Admin / Sub Admin: one photo + one signature for several bikes handed over at the same place. */
+  function bulkDeliverForm(items) {
+    if (!items.length) return;
+    var dest = {}; items.forEach(function (d) { dest[d.to] = 1; });
+    var places = Object.keys(dest), one = places.length === 1 ? places[0] : '';
+    var direct = one && one !== 'TBC';
+    var hubs = hubChoices().filter(function (b) { return b !== one && items.every(function (d) { return d.from !== b; }); });
+    var P = { photo: '', lat: '', lng: '' };
+    var listH = '<div class="bulklist">' + items.map(function (d) {
+      return '<div><b>' + esc(d.chassis) + '</b> ' + esc(d.model + ' ' + d.color) + ' <span class="muted">' + esc(d.from) + ' → ' + esc(d.to) + '</span>' +
+        (thenTo(d) ? ' <span class="tag via">→ ' + esc(thenTo(d)) + '</span>' : '') + '</div>';
+    }).join('') + '</div>';
+    var nb = items.length + (items.length === 1 ? ' bike' : ' bikes');
+    openModal('<h3>Deliver ' + nb + ' – one proof</h3>' +
+      (direct ? '<p>All to <b>' + esc(one) + '</b>. The same photo and signature are saved for every bike.</p>'
+        : '<p class="muted" style="font-size:13px">' + (one === 'TBC' ? 'These bikes have no destination yet (TBC).' : 'These bikes go to different places (' + esc(places.join(', ')) + ').') +
+          ' Choose the branch where you leave them all; each gets a new job from there.</p>') +
+      listH +
+      '<div class="hubbox">' +
+      (direct ? '<label class="urgbox" style="margin:0"><input type="checkbox" id="bHubOn" style="width:auto"> Dropping all at an interchange branch instead of ' + esc(one) + '</label>' : '') +
+      '<div id="bHubWrap"' + (direct ? ' class="hidden"' : '') + '><label>Branch where they are left<select id="bHub">' + opts(hubs, '', 'Choose branch') + '</select></label></div></div>' +
+      '<label>1. Photo of the bikes at the branch</label>' +
+      '<label class="btn block" style="margin-top:6px">Take photo<input id="bPhoto" type="file" accept="image/*" capture="environment" class="hidden"></label>' +
+      '<img id="bPrev" class="photo-preview hidden" alt="Proof photo preview">' +
+      '<label>2. Signature of the person receiving them <a href="#" id="bClear" style="float:right">Clear</a></label>' +
+      '<canvas id="bSig" class="sig"></canvas>' +
+      '<div id="bGps" class="gps">3. Getting your location…</div>' +
+      '<div id="bGpsNoteWrap" class="hidden"><label>Location not available — reason<input id="bGpsNote" maxlength="200"></label></div>' +
+      '<div class="foot"><button class="btn" data-close>Back</button><button class="btn ok" id="bGo">Confirm ' + nb + ' delivered</button></div>');
+    var pad = signaturePad($('bSig'));
+    $('bClear').onclick = function (e) { e.preventDefault(); pad.clear(); };
+    if ($('bHubOn')) $('bHubOn').onchange = function () { $('bHubWrap').classList.toggle('hidden', !this.checked); };
+    $('bPhoto').onchange = function (e) {
+      var f = e.target.files[0]; if (!f) return;
+      resizeImage(f, 1280, 0.72).then(function (url) { P.photo = url; $('bPrev').src = url; $('bPrev').classList.remove('hidden'); })
+        .catch(function () { toast('Could not read the photo. Try again.', true); });
+    };
+    getLocation(function (pos) {
+      if (!$('bGps')) return;
+      if (pos) { P.lat = pos.lat; P.lng = pos.lng; $('bGps').textContent = '3. Location captured (±' + Math.round(pos.acc) + ' m)'; $('bGps').className = 'gps ok'; }
+      else { $('bGps').textContent = '3. Could not get location.'; $('bGps').className = 'gps bad'; $('bGpsNoteWrap').classList.remove('hidden'); }
+    });
+    $('bGo').onclick = function () {
+      var hubOn = !direct || ($('bHubOn') && $('bHubOn').checked), hub = hubOn ? $('bHub').value : '';
+      if (hubOn && !hub) { toast('Choose the branch where the bikes are left.', true); return; }
+      if (!P.photo) { toast('Take the proof photo first.', true); return; }
+      if (!pad.hasInk()) { toast('Get the person receiving them to sign.', true); return; }
+      var note = $('bGpsNote') ? $('bGpsNote').value.trim() : '';
+      if (P.lat === '' && !note) { toast('Location missing — write the reason.', true); return; }
+      var ids = items.map(function (d) { return d.id; });
+      var item = {
+        id: 'bulk' + Date.now(), ids: ids, action: 'deliverMany', savedAt: Date.now(),
+        label: nb + ' to ' + (hub || one),
+        payload: { ids: ids, photo: P.photo, signature: pad.toDataURL(), lat: P.lat, lng: P.lng, gpsNote: note, signedAt: Date.now(), dropAt: hub }
+      };
+      // Save on the phone first, so nothing is lost if the signal drops, then upload.
+      Q.put(item).then(function () {
+        S.dsel = {};
+        closeModal();
+        toast(navigator.onLine === false ? 'No signal: saved on this phone. It uploads by itself later.' : 'Saved. Uploading…');
+        return refreshQueue();
+      }).then(function () { go(S.tab); return flushQueue(); });
+    };
+  }
   function deliverForm(d) {
     var tbc = d.to === 'TBC';
     var hubs = hubChoices().filter(function (b) { return b !== d.from && b !== d.to; });
@@ -1914,7 +1990,11 @@ window.CK_BUILD = "2026-12-18T09:41:14.266Z";
     var chip = t.closest('[data-f]'); if (chip) { S.pendingFilter = chip.getAttribute('data-f'); return renderPending(); }
     var tdc = t.closest('[data-td]'); if (tdc) { S.todayDriver = tdc.getAttribute('data-td'); return renderToday(); }
     var tv = t.closest('[data-tv]'); if (tv) { S.todayView = tv.getAttribute('data-tv'); store.set('ck_tv', S.todayView); return renderToday(); }
+    if (t.classList && t.classList.contains('dsel')) { var did = t.getAttribute('data-id'); if (t.checked) S.dsel[did] = 1; else delete S.dsel[did]; return renderToday(); }
+    if (t.classList && t.classList.contains('dselgrp')) { t.getAttribute('data-ids').split(',').forEach(function (x) { if (t.checked) S.dsel[x] = 1; else delete S.dsel[x]; }); return renderToday(); }
+    if (t.id === 'bulkBtn') return bulkDeliverForm(Object.keys(S.dsel).map(byId).filter(Boolean));
     var trow = t.closest('tr[data-trow]');
+    if (trow && t.closest('td.ck')) return;
     if (trow && !t.closest('a')) { var td = byId(trow.getAttribute('data-trow')); if (td) return viewDelivery(td, todayActions(td)); }
     var pv = t.closest('[data-pv]'); if (pv) { S.pendingView = pv.getAttribute('data-pv'); store.set('ck_pv', S.pendingView); return renderPending(); }
     var tr = t.closest('tr[data-row]');
@@ -1967,7 +2047,7 @@ window.CK_BUILD = "2026-12-18T09:41:14.266Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '33';
+  var APP_VERSION = '34';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
@@ -2003,7 +2083,7 @@ window.CK_BUILD = "2026-12-18T09:41:14.266Z";
   }
 
   /* ---------------- Start ---------------- */
-  S.token = store.get('ck_token'); S.pendingView = store.get('ck_pv') || 'table'; S.todayView = store.get('ck_tv') || 'list'; S.todayDriver = 'ALL';
+  S.token = store.get('ck_token'); S.pendingView = store.get('ck_pv') || 'table'; S.todayView = store.get('ck_tv') || 'list'; S.todayDriver = 'ALL'; S.dsel = {};
   oldLinkBanner();
   setTimeout(checkForUpdate, 3000);
   if ($('appVersion')) $('appVersion').textContent = versionText();
