@@ -228,7 +228,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-18T05:33:41.563Z";
+window.CK_BUILD = "2026-12-18T05:54:39.251Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -486,7 +486,7 @@ window.CK_BUILD = "2026-12-18T05:33:41.563Z";
    * and then refreshes quietly in the background (the ↻ icon spins while it does). */
   function applyBoot(d) {
     S.lastLoad = Date.now();
-    S.user = d.user; S.lists = d.lists; S.people = d.people; S.deliveries = d.deliveries; S.notes = d.notes; S.today = d.today;
+    S.user = d.user; S.lists = d.lists; S.people = d.people; S.deliveries = d.deliveries; S.notes = d.notes; S.expenses = d.expenses || []; S.today = d.today;
     store.set('ck_boot', JSON.stringify({ at: Date.now(), d: d }));
   }
   function cachedBoot() {
@@ -874,6 +874,12 @@ window.CK_BUILD = "2026-12-18T05:33:41.563Z";
     var h = '<div class="tiles"><div class="tile"><div class="v">' + sched.length + '</div><div class="l">Scheduled</div></div>' +
       '<div class="tile"><div class="v">' + transit.length + '</div><div class="l">On the lorry</div></div>' +
       '<div class="tile"><div class="v">' + doneToday.length + '</div><div class="l">Delivered today</div></div></div>';
+    if (isRole('Driver', 'Admin')) {
+      var myToday = (S.expenses || []).filter(function (x) { return x.date === S.today && (!isRole('Admin') || x.driver === S.user.email); });
+      var sum = myToday.reduce(function (s, x) { return s + x.amount; }, 0);
+      h += '<div class="row" style="align-items:center;margin:4px 0 10px"><button class="btn" id="expBtn" style="flex:0 0 auto">+ Add expense</button>' +
+        '<span class="muted" style="font-size:13px">' + (myToday.length ? 'Today: ' + myToday.length + ' expense' + (myToday.length > 1 ? 's' : '') + ', RM ' + sum.toFixed(2) : 'Fuel, toll, parking…') + '</span></div>';
+    }
     var waiting = Object.keys(S.queued).map(function (id) { return byId(id); }).filter(Boolean);
     if (!list.length && !waiting.length) h += '<div class="empty">No jobs right now.</div>';
     if (waiting.length) {
@@ -1299,8 +1305,10 @@ window.CK_BUILD = "2026-12-18T05:33:41.563Z";
         '<div class="tile"><div class="v">' + (s.avgLeadDays === null ? '–' : s.avgLeadDays) + '</div><div class="l">Avg days, added → delivered</div></div>' +
         '<div class="tile"><div class="v">' + s.open + '</div><div class="l">Open now</div></div>' +
         '<div class="tile"><div class="v">' + (s.delivered ? Math.round(100 * s.withProof / s.delivered) + '%' : '–') + '</div><div class="l">Delivered with photo + signature</div></div></div>' +
+        logisticsSection(s.logi) +
         driverTables(s.drivers, s.month, s.distance) +
         distanceSection(s.distance) +
+        logisticsDetail(s.logi) +
         '<h2>Open deliveries by waiting time</h2>' + bars(aging) +
         '<h2>Delivered to branch</h2>' + (s.byTo.length ? bars(s.byTo) : '<div class="empty">None this month.</div>') +
         '<h2>Delivered from branch</h2>' + (s.byFrom.length ? bars(s.byFrom) : '<div class="empty">None this month.</div>') +
@@ -1308,6 +1316,92 @@ window.CK_BUILD = "2026-12-18T05:33:41.563Z";
     })();
   }
 
+  /** Logistics detail for the month: time, volume, money, by day / vehicle / driver / weekday / hour. */
+  function f1(n) { return Math.round((Number(n) || 0) * 10) / 10; }
+  function nz(v, suffix) { return v === null || v === undefined ? '–' : v + (suffix || ''); }
+  function tile(v, l) { return '<div class="tile"><div class="v">' + v + '</div><div class="l">' + l + '</div></div>'; }
+  function logisticsSection(L) {
+    if (!L) return '';
+    var t = L.totals;
+    return '<h2>Logistics — ' + esc(monthLabel(L.from.slice(0, 7))) + '</h2><div class="tiles">' +
+      tile(t.bikes, 'Bikes delivered (' + t.workDays + ' working days)') +
+      tile(t.trips, 'Trips · ' + nz(t.bikesPerTrip) + ' bikes per trip') +
+      tile(nz(t.bikesPerDay), 'Bikes per working day') +
+      tile(t.hours + ' h', 'On the road (trip start → last drop)') +
+      tile(nz(t.minsPerStop, ' min'), 'Average time per stop') +
+      tile(t.km + ' km', 'Driven, est. (Google Maps, return)') +
+      tile(rm2(t.expense), 'Expenses logged' + (t.fuelLitres ? ' · ' + t.fuelLitres + ' L fuel' : '')) +
+      tile(t.costPerBike === null ? '–' : rm2(t.costPerBike), 'Expenses per bike') +
+      tile(t.costPerKm === null ? '–' : rm2(t.costPerKm), 'Expenses per km (real)') +
+      tile(nz(t.within2Days, '%'), 'Delivered within 2 days of request') +
+      tile(t.added, 'New requests · ' + t.cancelled + ' cancelled') +
+      tile(t.held, 'Bikes held overnight') +
+      '</div>';
+  }
+  function miniBars(arr, keyF, valF, fmt) {
+    var max = Math.max.apply(null, arr.map(valF).concat([1]));
+    return '<div class="bars">' + arr.map(function (x) {
+      var v = valF(x);
+      return '<div class="bar-row"><div class="k">' + esc(keyF(x)) + '</div><div class="track"><div class="fill" style="width:' + (100 * v / max) + '%"></div></div><div class="n">' + (fmt ? fmt(v) : v) + '</div></div>';
+    }).join('') + '</div>';
+  }
+  function logisticsDetail(L) {
+    if (!L) return '';
+    var h = '';
+    // By day
+    var days = L.daily.filter(function (d) { return d.bikes || d.added || d.expense || d.trips; });
+    h += '<h2>By day</h2>';
+    if (!days.length) h += '<div class="empty">No activity this month yet.</div>';
+    else {
+      h += '<div class="tscroll"><table class="ptable stat"><thead><tr><th>Day</th><th class="num">New</th><th class="num">Bikes</th><th class="num">Trips</th>' +
+        '<th class="num">Hours</th><th class="num">Km</th><th class="num">Fuel</th><th class="num">Toll</th><th class="num">Other</th><th class="num">Total RM</th><th class="num">Open</th></tr></thead><tbody>';
+      days.slice().reverse().forEach(function (d) {
+        h += '<tr><td class="nowrap">' + esc(d.date.slice(8)) + ' ' + esc(d.weekday) + '</td><td class="num">' + (d.added || '·') + '</td><td class="num"><b>' + (d.bikes || '·') + '</b></td>' +
+          '<td class="num">' + (d.trips || '·') + '</td><td class="num">' + (d.hours ? f1(d.hours) : '·') + '</td><td class="num">' + (d.km ? f1(d.km) : '·') + (d.kmUnknown ? '*' : '') + '</td>' +
+          '<td class="num">' + (d.fuel ? d.fuel.toFixed(2) : '·') + '</td><td class="num">' + (d.toll ? d.toll.toFixed(2) : '·') + '</td><td class="num">' + (d.otherExp ? d.otherExp.toFixed(2) : '·') + '</td>' +
+          '<td class="num"><b>' + (d.expense ? d.expense.toFixed(2) : '·') + '</b></td><td class="num">' + nz(d.backlog) + '</td></tr>';
+      });
+      var t = L.totals;
+      h += '<tr class="total"><td>Total</td><td class="num">' + t.added + '</td><td class="num">' + t.bikes + '</td><td class="num">' + t.trips + '</td><td class="num">' + f1(t.hours) + '</td><td class="num">' + f1(t.km) + '</td>' +
+        '<td></td><td></td><td></td><td class="num">' + t.expense.toFixed(2) + '</td><td></td></tr></tbody></table></div>' +
+        '<p class="muted" style="font-size:12px">New = requests added that day. Open = jobs still waiting at the end of the day. * some bikes have no distance yet.</p>';
+    }
+    // Vehicles
+    if (L.vehicles.length) {
+      h += '<h2>By vehicle</h2><div class="tscroll"><table class="ptable stat"><thead><tr><th>Vehicle</th><th class="num">Trips</th><th class="num">Bikes</th><th class="num">Bikes / trip</th>' +
+        '<th class="num">Load</th><th class="num">Hours</th><th class="num">Km</th><th class="num">Fuel RM</th><th class="num">Litres</th><th class="num">All RM</th><th class="num">RM / km</th></tr></thead><tbody>';
+      L.vehicles.forEach(function (v) {
+        h += '<tr><td class="nowrap"><b>' + esc(v.name) + '</b></td><td class="num">' + v.trips + '</td><td class="num">' + v.bikes + '</td><td class="num">' + nz(v.bikesPerTrip) + '</td>' +
+          '<td class="num">' + (v.loadPct === null ? '–' : v.loadPct + '%') + '</td><td class="num">' + f1(v.hours) + '</td><td class="num">' + f1(v.km) + '</td><td class="num">' + v.fuel.toFixed(2) + '</td>' +
+          '<td class="num">' + (v.litres || '–') + '</td><td class="num"><b>' + v.expense.toFixed(2) + '</b></td><td class="num">' + (v.costPerKm === null ? '–' : v.costPerKm.toFixed(2)) + '</td></tr>';
+      });
+      h += '</tbody></table></div><p class="muted" style="font-size:12px">Load = bikes per trip compared with what the vehicle can carry.</p>';
+    }
+    // Drivers: time and money
+    if (L.drivers.length) {
+      h += '<h2>Drivers — time and money</h2><div class="tscroll"><table class="ptable stat"><thead><tr><th>Driver</th><th class="num">Trips</th><th class="num">Bikes</th>' +
+        '<th class="num">Bikes / trip</th><th class="num">Hours</th><th class="num">Km</th><th class="num">Expenses</th><th class="num">RM / bike</th></tr></thead><tbody>';
+      L.drivers.forEach(function (d) {
+        h += '<tr><td class="nowrap"><b>' + esc(d.name) + '</b></td><td class="num">' + d.trips + '</td><td class="num">' + d.bikes + '</td><td class="num">' + nz(d.bikesPerTrip) + '</td>' +
+          '<td class="num">' + f1(d.hours) + '</td><td class="num">' + f1(d.km) + '</td><td class="num">' + d.expense.toFixed(2) + '</td><td class="num">' + (d.costPerBike === null ? '–' : d.costPerBike.toFixed(2)) + '</td></tr>';
+      });
+      h += '</tbody></table></div>';
+    }
+    if (L.expenseTypes.length) h += '<h2>Expenses by type</h2>' + miniBars(L.expenseTypes, function (x) { return x.type; }, function (x) { return x.amount; }, function (v) { return v.toFixed(2); });
+    h += '<h2>Busiest weekdays (average bikes per day)</h2>' + miniBars(L.weekdays, function (x) { return x.day; }, function (x) { return x.avgBikes; });
+    if (L.hours.length) h += '<h2>Delivery time of day</h2>' + miniBars(L.hours, function (x) { return ('0' + x.hour).slice(-2) + ':00'; }, function (x) { return x.bikes; });
+    if (L.tripsList && L.tripsList.length) {
+      h += '<h2>Recent trips</h2><div class="tscroll"><table class="ptable stat"><thead><tr><th>Date</th><th>Driver</th><th>Vehicle</th><th>Time</th><th class="num">Min</th><th class="num">Bikes</th><th>Places</th><th class="num">Km</th></tr></thead><tbody>';
+      L.tripsList.forEach(function (t) {
+        h += '<tr><td class="nowrap">' + esc(t.date.slice(5)) + '</td><td class="nowrap">' + esc(t.driverName) + '</td><td class="nowrap">' + esc(t.vehicle || '–') + '</td>' +
+          '<td class="nowrap">' + esc((t.start || '').slice(11, 16)) + '–' + esc((t.end || '').slice(11, 16)) + '</td><td class="num">' + nz(t.minutes) + '</td><td class="num">' + t.bikes + '</td>' +
+          '<td class="rmk">' + esc(t.places) + '</td><td class="num">' + f1(t.km) + (t.kmUnknown ? '*' : '') + '</td></tr>';
+      });
+      h += '</tbody></table></div>';
+    }
+    h += '<p class="muted" style="font-size:12px;margin-top:12px">Every bike, trip and day since the start is in the Google Sheet tabs Report_Jobs, Report_Trips and Report_Daily, rebuilt each night (or sheet menu CK Logistic → Rebuild report tabs now). Filter or pivot them for any period.</p>';
+    return h;
+  }
   /** Distance and rough cost: each delivery counted as a return trip (From -> To and back). */
   function rm(n) { return n === null || n === undefined ? '–' : 'RM ' + Number(n).toFixed(2); }
   function km(n) { return n === null || n === undefined ? '–' : (Math.round(n * 10) / 10) + ' km'; }
@@ -1387,12 +1481,115 @@ window.CK_BUILD = "2026-12-18T05:33:41.563Z";
         '<button class="btn small" data-note="' + esc(n.id) + '" data-status="' + (n.status === 'Done' ? 'Open' : 'Done') + '">' + (n.status === 'Done' ? 'Reopen' : 'Done') + '</button></div>';
     });
     if (!S.notes.length) h += '<div class="empty">No tasks.</div>';
+    if (isRole('Driver', 'Admin')) h += expenseList();
+    if (isRole('Admin')) h += vehicleList();
     if (isRole('Admin')) h += '<h2>Users</h2><div id="uList" class="muted">Loading…</div><button class="btn block" id="uAdd">+ Add user</button>';
     h += '<h2>My account</h2><div class="card"><div class="main"><div class="title">' + esc(S.user.name) + '</div><div class="sub">' + esc(S.user.email) + ' · ' + esc(S.user.role) + ' · ' + esc(S.user.branch) + '</div></div></div>' +
       '<button class="btn block" id="myPin">Change my PIN</button><button class="btn block danger" id="logoutBtn">Sign out</button>' +
       '<p class="muted" style="text-align:center;font-size:12px;margin-top:14px">' + esc(versionText()) + '</p>';
     $('view').innerHTML = h;
     if (isRole('Admin')) loadUsers();
+  }
+  /* ---------------- Expenses and vehicles ---------------- */
+  function rm2(n) { return 'RM ' + Number(n || 0).toFixed(2); }
+  function expenseList() {
+    var xs = S.expenses || [];
+    var h = '<h2>' + (isRole('Admin') ? 'Expenses (last 45 days, everyone)' : 'My expenses (last 45 days)') + '</h2>' +
+      '<button class="btn block" id="expBtn2">+ Add expense</button>';
+    if (!xs.length) return h + '<div class="empty">No expenses yet.</div>';
+    var tot = xs.reduce(function (s, x) { return s + x.amount; }, 0);
+    h += '<div class="tscroll"><table class="ptable stat"><thead><tr><th>Date</th><th>Type</th><th class="num">RM</th><th>Vehicle</th>' +
+      (isRole('Admin') ? '<th>Driver</th>' : '') + '<th>Note</th><th></th></tr></thead><tbody>';
+    xs.slice(0, 100).forEach(function (x) {
+      var canDel = isRole('Admin') || (x.driver === S.user.email && (x.createdAt || '').slice(0, 10) === S.today);
+      h += '<tr><td class="nowrap">' + esc(x.date.slice(5)) + '</td><td class="nowrap">' + esc(x.type) + (x.hasReceipt ? ' &#x1F9FE;' : '') + '</td>' +
+        '<td class="num">' + x.amount.toFixed(2) + (x.litres ? '<br><small class="muted">' + x.litres + ' L</small>' : '') + '</td><td class="nowrap">' + esc(x.vehicle || '–') + '</td>' +
+        (isRole('Admin') ? '<td class="nowrap">' + esc(personName(x.driver)) + '</td>' : '') + '<td class="rmk">' + esc(x.note) + '</td>' +
+        '<td>' + (canDel ? '<button class="btn small danger" data-expdel="' + esc(x.id) + '">Remove</button>' : '') + '</td></tr>';
+    });
+    h += '<tr class="total"><td colspan="2">Total</td><td class="num">' + tot.toFixed(2) + '</td><td colspan="' + (isRole('Admin') ? 4 : 3) + '"></td></tr></tbody></table></div>';
+    return h;
+  }
+  function expenseForm() {
+    var types = (S.lists && S.lists.expenseTypes) || ['Fuel', 'Toll', 'Parking', 'Repair/Service', 'Food/Allowance', 'Other'];
+    var vs = (S.lists && S.lists.vehicles) || [];
+    var lastV = store.get('ck_vehicle');
+    var E = { type: '', receipt: null };
+    openModal('<h3>Add expense</h3><label>Type</label><div class="pp-chips" id="xTypes">' + types.map(function (t) {
+        return '<button type="button" class="chip" data-xt="' + esc(t) + '">' + esc(t) + '</button>';
+      }).join('') + '</div>' +
+      '<div class="row"><label>Amount (RM)<input id="xAmt" inputmode="decimal" placeholder="e.g. 80.50"></label>' +
+      '<label>Date<input id="xDate" type="date" value="' + esc(S.today) + '" max="' + esc(S.today) + '"></label></div>' +
+      (vs.length ? '<label>Vehicle<select id="xVeh">' + opts(vs.map(function (v) { return { value: v.plate, label: v.plate + (v.type ? ' – ' + v.type : '') }; }), lastV, 'No vehicle') + '</select></label>' : '') +
+      '<label id="xLitW" class="hidden">Litres (optional)<input id="xLit" inputmode="decimal" placeholder="e.g. 40"></label>' +
+      '<label>Note (optional)<input id="xNote" placeholder="e.g. Petronas Puchong, PLUS Sg Besi"></label>' +
+      '<label class="btn block" style="margin-top:6px">Receipt photo (optional)<input id="xPhoto" type="file" accept="image/*" capture="environment" class="hidden"></label>' +
+      '<div id="xPhotoOk" class="muted" style="font-size:13px"></div>' +
+      '<div class="foot"><button class="btn" data-close>Close</button><button class="btn primary" id="xSave">Save</button></div>');
+    $('xTypes').onclick = function (e) {
+      var b = e.target.closest('[data-xt]'); if (!b) return;
+      E.type = b.getAttribute('data-xt');
+      Array.prototype.forEach.call(this.children, function (c) { c.classList.toggle('on', c === b); });
+      $('xLitW').classList.toggle('hidden', E.type !== 'Fuel');
+    };
+    $('xPhoto').onchange = function (e) {
+      var f = e.target.files && e.target.files[0]; if (!f) return;
+      $('xPhotoOk').textContent = 'Preparing photo…';
+      resizeImage(f, 1280, 0.7).then(function (u) { E.receipt = u; $('xPhotoOk').textContent = 'Receipt photo added.'; }, function () { $('xPhotoOk').textContent = 'Could not read the photo.'; });
+    };
+    $('xSave').onclick = function () {
+      if (!E.type) { toast('Choose the type.', true); return; }
+      var amt = $('xAmt').value.trim();
+      if (!(Number(amt.replace(/[^0-9.]/g, '')) > 0)) { toast('Enter the amount in RM.', true); return; }
+      var veh = $('xVeh') ? $('xVeh').value : '';
+      if (veh) store.set('ck_vehicle', veh);
+      call('addExpense', { type: E.type, amount: amt, date: $('xDate').value, vehicle: veh, litres: $('xLit').value.trim(), note: $('xNote').value.trim(), receipt: E.receipt })
+        .then(function () { closeModal(); toast('Expense saved'); afterWrite(); });
+    };
+  }
+  function vehicleList() {
+    var vs = (S.lists && S.lists.vehicles) || [];
+    var h = '<h2>Vehicles</h2>';
+    if (!vs.length) h += '<p class="muted" style="font-size:13px">No vehicles yet. Add your lorries and vans; drivers then pick one when starting a trip.</p>';
+    vs.forEach(function (v) {
+      h += '<div class="card"><div class="main"><div class="title">' + esc(v.plate) + '</div><div class="sub">' + esc(v.type || 'Vehicle') +
+        (v.capacity ? ' · carries ' + v.capacity + ' bikes' : '') + '</div></div><button class="btn small" data-veh="' + esc(v.plate) + '">Edit</button></div>';
+    });
+    return h + '<button class="btn block" id="vehAdd">+ Add vehicle</button>';
+  }
+  function vehicleForm(v) {
+    var isNew = !v; v = v || {};
+    openModal('<h3>' + (isNew ? 'Add vehicle' : 'Edit ' + esc(v.plate)) + '</h3>' +
+      '<label>Plate number<input id="vPlate" autocapitalize="characters" value="' + esc(v.plate || '') + '"' + (isNew ? '' : ' disabled') + ' placeholder="e.g. WXY1234"></label>' +
+      '<div class="row"><label>Type<select id="vType">' + opts(['Lorry', 'Van', 'Pickup', 'Other'], v.type || 'Lorry') + '</select></label>' +
+      '<label>Carries (bikes)<input id="vCap" inputmode="numeric" value="' + esc(v.capacity || '') + '" placeholder="e.g. 8"></label></div>' +
+      (isNew ? '' : '<label><input type="checkbox" id="vActive" style="width:auto" checked> In use (untick to retire it)</label>') +
+      '<div class="foot"><button class="btn" data-close>Close</button><button class="btn primary" id="vSave">Save</button></div>');
+    $('vSave').onclick = function () {
+      call('saveVehicle', { plate: $('vPlate').value, type: $('vType').value, capacity: $('vCap').value.trim(), active: $('vActive') ? $('vActive').checked : true })
+        .then(function () { closeModal(); toast('Vehicle saved'); afterWrite(); });
+    };
+  }
+  /** Start trip: pick the vehicle when any are listed (remembered on this phone). */
+  function startTrip(ids) {
+    var vs = (S.lists && S.lists.vehicles) || [];
+    var go2 = function (veh) {
+      return call('startTrip', { ids: ids, vehicle: veh || '' }).then(function () { if (veh) store.set('ck_vehicle', veh); closeModal(); toast('Trip started'); afterWrite(); });
+    };
+    if (!vs.length) { if (window.confirm('Start trip with ' + ids.length + ' bikes on the lorry?')) go2(''); return; }
+    var lastV = store.get('ck_vehicle');
+    openModal('<h3>Start trip</h3><p>' + ids.length + ' bike' + (ids.length > 1 ? 's' : '') + ' on board. Which vehicle?</p>' +
+      '<div class="pp-chips" id="tVeh">' + vs.map(function (v) {
+        return '<button type="button" class="chip' + (v.plate === lastV ? ' on' : '') + '" data-tv="' + esc(v.plate) + '">' + esc(v.plate) + (v.type ? ' · ' + esc(v.type) : '') + '</button>';
+      }).join('') + '</div>' +
+      '<div class="foot"><button class="btn" data-close>Close</button><button class="btn primary" id="tGo">Start trip</button></div>');
+    var pick = vs.some(function (v) { return v.plate === lastV; }) ? lastV : '';
+    $('tVeh').onclick = function (e) {
+      var b = e.target.closest('[data-tv]'); if (!b) return;
+      pick = b.getAttribute('data-tv');
+      Array.prototype.forEach.call(this.children, function (c) { c.classList.toggle('on', c === b); });
+    };
+    $('tGo').onclick = function () { if (!pick) { toast('Choose the vehicle.', true); return; } go2(pick); };
   }
   function loadUsers() {
     call('listUsers', {}, true).then(function (us) {
@@ -1460,14 +1657,19 @@ window.CK_BUILD = "2026-12-18T05:33:41.563Z";
     if (t.id === 'myPin') return myPinForm();
     if (t.id === 'logoutBtn') return logout(false);
     if (t.id === 'uAdd') return userForm(null);
+    if (t.id === 'expBtn' || t.id === 'expBtn2') return expenseForm();
+    if (t.id === 'vehAdd') return vehicleForm(null);
+    var vb = t.closest('[data-veh]');
+    if (vb) { var pl = vb.getAttribute('data-veh'); return vehicleForm(((S.lists && S.lists.vehicles) || []).filter(function (v) { return v.plate === pl; })[0]); }
+    var xd = t.closest('[data-expdel]');
+    if (xd) { if (!window.confirm('Remove this expense?')) return; return call('deleteExpense', { id: xd.getAttribute('data-expdel') }).then(function () { toast('Removed'); afterWrite(); }); }
     if (t.id === 'nAdd') {
       var txt = $('nText').value.trim(); if (!txt) return;
       return call('addNote', { text: txt }).then(function () { afterWrite(); });
     }
     if (t.id === 'tripBtn') {
       var ids = todayList().filter(function (d) { return d.status === 'Scheduled'; }).map(function (d) { return d.id; });
-      if (!window.confirm('Start trip with ' + ids.length + ' bikes on the lorry?')) return;
-      return call('startTrip', { ids: ids }).then(function () { toast('Trip started'); afterWrite(); });
+      return startTrip(ids);
     }
     var chip = t.closest('[data-f]'); if (chip) { S.pendingFilter = chip.getAttribute('data-f'); return renderPending(); }
     var pv = t.closest('[data-pv]'); if (pv) { S.pendingView = pv.getAttribute('data-pv'); store.set('ck_pv', S.pendingView); return renderPending(); }
@@ -1520,7 +1722,7 @@ window.CK_BUILD = "2026-12-18T05:33:41.563Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '24';
+  var APP_VERSION = '25';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
