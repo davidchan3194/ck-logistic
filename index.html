@@ -260,6 +260,11 @@
   .undolist { margin: 6px 0 10px; padding-left: 18px; font-size: 13px; line-height: 1.5; }
   .undolist .warnli { color: #b45309; }
   a.btn.wa { background: #25d366; border-color: #25d366; color: #fff; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; }
+  .grp.hday { justify-content: space-between; }
+  .ptable.hist tr.hcan td { color: var(--muted); }
+  .ptable.hist td { font-size: 12.5px; padding-left: 5px; padding-right: 5px; }
+  .ptable.hist td.route { font-weight: 600; white-space: normal; word-break: break-word; line-height: 1.25; }
+  .ptable.hist tr.hcan td.mono { text-decoration: line-through; }
 </style>
 
 </head>
@@ -301,7 +306,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-19T07:45:33.184Z";
+window.CK_BUILD = "2026-12-19T07:59:41.853Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -1857,7 +1862,8 @@ window.CK_BUILD = "2026-12-19T07:45:33.184Z";
   }
 
   /* ---------------- History ---------------- */
-  var H = { q: '', from: '', to: '', items: null, total: 0 };
+  var H = { q: '', from: '', to: '', items: null, total: 0, shown: 0, remote: false };
+  var H_PAGE = 50;
   function renderHistory() {
     if (!H.from) { H.to = S.today; H.from = shiftDate(S.today, -30); }
     var h = '<div class="toolbar"><input id="hQ" class="grow" placeholder="Filter: model, branch or salesman" value="' + esc(H.q) + '"></div>' +
@@ -1881,22 +1887,57 @@ window.CK_BUILD = "2026-12-19T07:45:33.184Z";
         if (day < H.from || (H.to && day > H.to)) return false;
         return !q || [d.model, d.color, d.chassis, d.from, d.to, d.salesman].join(' ').toUpperCase().indexOf(q) >= 0;
       }).sort(function (a, b) { return (b.deliveryDate || b.dateAdded).localeCompare(a.deliveryDate || a.dateAdded); });
-      H.items = res.slice(0, 300); H.total = res.length;
+      H.items = res; H.total = res.length; H.shown = H_PAGE; H.remote = false;
       return drawHistory();
     }
-    call('history', { q: H.q, from: H.from, to: H.to }).then(function (r) { H.items = r.items; H.total = r.total; drawHistory(); });
+    H.remote = true;
+    call('history', { q: H.q, from: H.from, to: H.to, offset: 0, limit: H_PAGE }).then(function (r) { H.items = r.items; H.total = r.total; H.shown = H_PAGE; drawHistory(); });
+  }
+  function moreHistory() {
+    if (H.shown < H.items.length) { H.shown += H_PAGE; return drawHistory(true); }
+    if (!H.remote || H.items.length >= H.total) return;
+    var b = $('hMore'); if (b) { b.disabled = true; b.textContent = 'Loading…'; }
+    call('history', { q: H.q, from: H.from, to: H.to, offset: H.items.length, limit: H_PAGE }).then(function (r) {
+      var seen = {}; H.items.forEach(function (x) { seen[x.id] = 1; });
+      H.items = H.items.concat(r.items.filter(function (x) { return !seen[x.id]; })); H.total = r.total; H.shown += H_PAGE; drawHistory(true);
+    });
   }
   document.addEventListener('input', function (e) {
     if (e.target && e.target.id === 'hQ' && $('hFrom') && $('hFrom').value >= shiftDate(S.today, -LOCAL_DAYS)) searchHistory();
   });
-  function drawHistory() {
-    var h = '<div class="muted" style="margin-bottom:8px">' + H.total + ' found' + (H.total > H.items.length ? ' (showing ' + H.items.length + ')' : '') + '</div>';
-    H.items.forEach(function (d) {
-      h += card(d, { actions: '<button class="btn small" data-act="viewh" data-id="' + esc(d.id) + '">Details</button>' +
-        (isMgr() && d.status === 'Delivered' ? '<button class="btn small" data-act="fixh" data-id="' + esc(d.id) + '">Fix details</button>' : '') });
+  var WDAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  function dayLabel(iso) {
+    var t = Date.parse(iso + 'T00:00:00Z'); if (isNaN(t)) return esc(iso);
+    return (iso === S.today ? 'Today' : iso === shiftDate(S.today, -1) ? 'Yesterday' : WDAY[new Date(t).getUTCDay()]) + ' ' + shortDate(iso);
+  }
+  /** Compact History: one row per job, grouped by day, H_PAGE at a time. Tap a row for details (and Fix details). */
+  function drawHistory(keepScroll) {
+    var show = H.items.slice(0, H.shown), more = H.total - show.length;
+    var h = '<div class="muted" style="margin-bottom:8px">' + H.total + ' found' + (more > 0 ? ' · showing ' + show.length : '') + ' · tap a row for details</div>';
+    // Counts per day over everything loaded, so a day header is right even when only part of it is shown yet.
+    var cnt = {}; H.items.forEach(function (d) { var k = d.deliveryDate || d.dateAdded; cnt[k] = cnt[k] || { del: 0, can: 0 }; cnt[k][d.status === 'Cancelled' ? 'can' : 'del']++; });
+    var day = '', open = false;
+    show.forEach(function (d) {
+      var k = d.deliveryDate || d.dateAdded;
+      if (k !== day) {
+        if (open) h += '</tbody></table></div>';
+        day = k; open = true;
+        var c = cnt[k];
+        h += '<div class="grp hday"><span><b>' + dayLabel(k) + '</b></span><span class="muted" style="font-size:12px">' + c.del + ' delivered' + (c.can ? ' · ' + c.can + ' cancelled' : '') + '</span></div>' +
+          '<div class="tscroll"><table class="ptable fixed pend hist"><colgroup><col style="width:72px"><col style="width:64px"><col style="width:56px"><col><col style="width:58px"></colgroup>' +
+          '<thead><tr><th>Chassis</th><th>Model</th><th>Colour</th><th>Route</th><th>Time</th></tr></thead><tbody>';
+      }
+      var can = d.status === 'Cancelled';
+      h += '<tr data-hrow="' + esc(d.id) + '"' + (can ? ' class="hcan"' : '') + '><td class="mono nowrap">' + esc(d.chassis) + idTag(d) + '</td><td class="nowrap">' + esc(d.model) + '</td><td class="nowrap">' + esc(d.color) + '</td>' +
+        '<td class="route">' + esc(d.from) + '&rarr;' + esc(d.to) + (thenTo(d) ? ' <span class="tag via">&rarr; ' + esc(thenTo(d)) + '</span>' : '') + '</td>' +
+        '<td class="nowrap">' + (can ? '<span class="tag hot">Cancel</span>' : esc((d.deliveredAt || '').slice(11, 16) || '\u2713')) + '</td></tr>';
     });
+    if (open) h += '</tbody></table></div>';
     if (!H.items.length) h += '<div class="empty">No deliveries found.</div>';
+    if (more > 0) h += '<button class="btn block" id="hMore" style="margin-top:10px">Show ' + Math.min(H_PAGE, more) + ' more (' + more + ' left)</button>';
+    var y = window.scrollY;
     $('hRes').innerHTML = h;
+    if (keepScroll) window.scrollTo(0, y);
   }
   function shiftDate(iso, days) { return new Date(Date.parse(iso + 'T00:00:00Z') + days * 864e5).toISOString().slice(0, 10); }
 
@@ -2336,6 +2377,12 @@ window.CK_BUILD = "2026-12-19T07:45:33.184Z";
     var fr = t.closest('[data-found]');
     if (fr) { var fx = (S._found || []).filter(function (x) { return x.id === fr.getAttribute('data-found'); })[0]; if (fx) { var live = byId(fx.id); return viewDelivery(live || fx, live ? (isOpen(live) ? (live.status === 'Pending' ? pendingActions(live) : todayActions(live)) : '') : ''); } }
     if (t.id === 'bulkBtn') return bulkDeliverForm(Object.keys(S.dsel).map(byId).filter(Boolean));
+    if (t.id === 'hMore') return moreHistory();
+    var hrow = t.closest('tr[data-hrow]');
+    if (hrow) {
+      var hid = hrow.getAttribute('data-hrow'), hd = (H.items || []).filter(function (x) { return x.id === hid; })[0];
+      if (hd) return viewDelivery(hd, isMgr() && hd.status === 'Delivered' ? '<button class="btn" data-act="fixh" data-id="' + esc(hd.id) + '">Fix details</button>' : '');
+    }
     var trow = t.closest('tr[data-trow]');
     if (trow && t.closest('td.ck')) return;
     if (trow && !t.closest('a')) { var td = byId(trow.getAttribute('data-trow')); if (td) return viewDelivery(td, todayActions(td)); }
@@ -2394,7 +2441,7 @@ window.CK_BUILD = "2026-12-19T07:45:33.184Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '49';
+  var APP_VERSION = '50';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
