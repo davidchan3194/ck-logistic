@@ -301,7 +301,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-19T07:21:17.357Z";
+window.CK_BUILD = "2026-12-19T07:45:33.184Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -550,7 +550,7 @@ window.CK_BUILD = "2026-12-19T07:21:17.357Z";
       flushing = false;
       return refreshQueue();
     }).then(function () {
-      if (sent) { toast(sent + (sent === 1 ? ' delivery' : ' deliveries') + ' uploaded. Salesman notified.'); if (S.user) afterWrite(); }
+      if (sent) { toast(sent + (sent === 1 ? ' delivery' : ' deliveries') + ' uploaded. ' + (isRole('Salesman') ? 'Driver told.' : 'Salesman notified.')); if (S.user) afterWrite(); }
     });
   }
   window.addEventListener('online', function () { flushQueue(); });
@@ -563,7 +563,7 @@ window.CK_BUILD = "2026-12-19T07:21:17.357Z";
     S.lastLoad = Date.now();
     var oldRole = S.user && S.user.role;
     S.user = d.user; S.lists = d.lists; S.people = d.people; S.deliveries = d.deliveries; S.notes = d.notes; S.expenses = d.expenses || []; S.today = d.today; S.pushCfg = d.push || null; S.notices = d.notices || { items: [], unread: 0 }; bellBadge();
-    S.overdueDays = d.overdueDays || 3; S.receiveSince = d.receiveSince || '2026-12-19';
+    S.overdueDays = d.overdueDays || 3; S.receiveSince = d.receiveSince || '2026-12-19'; S.receiveOn = d.receiveOn === true;
     store.set('ck_boot', JSON.stringify({ at: Date.now(), d: d }));
     // Role changed by the admin while this phone was signed in: show the tabs of the new role.
     if (oldRole && oldRole !== S.user.role && $('tabs') && $('tabs').children.length) {
@@ -718,7 +718,7 @@ window.CK_BUILD = "2026-12-19T07:21:17.357Z";
     var h = '<div class="toolbar"><div class="grow"><b>' + list.length + '</b> waiting for delivery</div>';
     if (isRole('Admin', 'Sub Admin', 'Salesman')) h += '<button class="btn primary small" id="newBtn">+ New</button>';
     h += '</div>';
-    h += receiveBanner();
+    h += receiveBanner() + arriveBanner();
     if (isRole('Salesman', 'Admin', 'Sub Admin')) h += '<div class="chips"><span class="chip ' + (S.mineOnly ? 'on' : '') + '" id="mineChip">Only mine</span></div>';
     h += '<div class="chips"><span class="chip ' + (S.pendingFilter === 'ALL' ? 'on' : '') + '" data-f="ALL">All (' + list.length + ')</span>' +
       (nOd ? '<span class="chip hot ' + (S.pendingFilter === '_OD' ? 'on' : '') + '" data-f="_OD">&#x23F0; Overdue (' + nOd + ')</span>' : '') +
@@ -823,7 +823,7 @@ window.CK_BUILD = "2026-12-19T07:21:17.357Z";
   }
   /* ---- Receiving branch confirms arrival ---- */
   function isOurBranch(b) { return !!b && b !== 'TBC' && b !== 'DEALER' && b !== 'OTHER' && (S.lists.branches || []).indexOf(b) >= 0; }
-  function awaitingReceipt(d) { return d.status === 'Delivered' && !d.receivedAt && (d.deliveryDate || '') >= (S.receiveSince || '2026-12-19') && isOurBranch(d.to); }
+  function awaitingReceipt(d) { return !!S.receiveOn && d.status === 'Delivered' && !d.receivedAt && (d.deliveryDate || '') >= (S.receiveSince || '2026-12-19') && isOurBranch(d.to); }
   function mayReceive(d) { return isMgr() || (!!S.user.branch && S.user.branch === d.to); }
   function toReceive() { return S.deliveries.filter(function (d) { return awaitingReceipt(d) && mayReceive(d); }); }
   function receiveBanner() {
@@ -832,6 +832,38 @@ window.CK_BUILD = "2026-12-19T07:21:17.357Z";
     var where = Object.keys(by).sort(function (a, b) { return placeKey(a).localeCompare(placeKey(b)); }).map(function (b) { return esc(b) + ' ' + by[b]; }).join(' · ');
     return '<div class="recvbar" id="recvBtn">&#x1F4E6; <b>' + items.length + ' delivered bike' + (items.length > 1 ? 's' : '') + '</b> to confirm received' +
       (Object.keys(by).length > 1 || isMgr() ? ' <span class="muted">(' + where + ')</span>' : ' at <b>' + esc(items[0].to) + '</b>') + '<span class="go">Confirm &rsaquo;</span></div>';
+  }
+  /* ---- Branch salesman marks bikes that arrived at their branch as delivered (19 Dec 2026) ---- */
+  function myBranch() { return isRole('Salesman') && S.user.branch && S.user.branch !== 'All' ? S.user.branch : ''; }
+  function mayBranchDeliver(d) { var b = myBranch(); return !!b && d.to === b && ['Pending', 'Scheduled', 'In Transit'].indexOf(d.status) >= 0 && !S.queued[d.id]; }
+  function arriving() { return S.deliveries.filter(mayBranchDeliver); }
+  function arriveBanner() {
+    var items = arriving(); if (!items.length) return '';
+    return '<div class="recvbar" id="arriveBtn">&#x1F69A; <b>' + items.length + ' bike' + (items.length > 1 ? 's' : '') + '</b> coming to <b>' + esc(myBranch()) + '</b><span class="go">Mark delivered &rsaquo;</span></div>';
+  }
+  function arriveForm() {
+    var items = arriving().sort(function (a, b) { return statusRank(a) - statusRank(b) || (a.dateAdded || '').localeCompare(b.dateAdded || ''); });
+    if (!items.length) return toast('No bikes coming to ' + myBranch() + ' right now.');
+    var h = '<h3>Bikes coming to ' + esc(myBranch()) + '</h3><p class="muted" style="margin-top:0">Tick the bikes that have arrived, then confirm with the driver\'s signature.</p><div class="bulklist">';
+    items.forEach(function (d) {
+      h += '<label class="rrow"><input type="checkbox" class="asel" value="' + esc(d.id) + '"' + (d.status === 'In Transit' ? ' checked' : '') + ' style="width:auto"> <span><b class="mono">' + esc(d.chassis) + '</b> ' + esc(d.model + ' ' + d.color) +
+        ' <span class="muted">from ' + esc(d.from) + ' · ' + (d.status === 'In Transit' ? 'on the lorry' : d.status === 'Scheduled' ? 'planned' : 'not planned yet') + (d.driver ? ' · ' + esc(shortName(d.driver)) : '') + '</span></span></label>';
+    });
+    h += '</div><div class="foot"><button class="btn" data-close>Back</button><button class="btn ok" id="aGo">Next: proof</button></div>';
+    openModal(h);
+    $('aGo').onclick = function () {
+      var ids = [].slice.call(document.querySelectorAll('.asel:checked')).map(function (x) { return x.value; });
+      if (!ids.length) return toast('Tick the bikes that arrived.', true);
+      var pick = ids.map(byId).filter(Boolean);
+      closeModal();
+      if (pick.length === 1) deliverForm(pick[0]); else bulkDeliverForm(pick);
+    };
+  }
+  function statusRank(d) { return d.status === 'In Transit' ? 0 : d.status === 'Scheduled' ? 1 : 2; }
+  /** Who signs: at a branch the salesman is the one marking, so the driver (or lorry person) must sign, not the salesman. */
+  function sigLabel(id) {
+    return isRole('Salesman') ? '<label>2. Driver\'s signature <a href="#" id="' + id + '" style="float:right">Clear</a></label>' +
+      '<div class="warnbox" style="margin:4px 0 6px">&#x270D; Hand the phone to the <b>driver</b> (or the lorry person who brought the bike) to sign. Do not sign yourself.</div>' : '';
   }
   function receiveForm(items, one) {
     items = items.slice().sort(function (a, b) { return placeKey(a.to).localeCompare(placeKey(b.to)) || (a.deliveredAt || '').localeCompare(b.deliveredAt || ''); });
@@ -918,7 +950,7 @@ window.CK_BUILD = "2026-12-19T07:21:17.357Z";
   /* ---- Admin / Sub Admin: undo a delivery tapped by mistake (today or yesterday) ---- */
   function mayUndo(d) { return isMgr() && d.status === 'Delivered' && (d.deliveryDate || '') >= shiftDate(S.today, -1); }
   /* "Received" confirmed by mistake: managers, or whoever confirmed it (same day or the next). */
-  function mayUndoRecv(d) { return !!d.receivedAt && (isMgr() || (d.receivedBy === S.user.email && d.receivedAt.slice(0, 10) >= shiftDate(S.today, -1))); }
+  function mayUndoRecv(d) { return !!S.receiveOn && !!d.receivedAt && (isMgr() || (d.receivedBy === S.user.email && d.receivedAt.slice(0, 10) >= shiftDate(S.today, -1))); }
   function undoRecvForm(d) {
     openModal('<h3>Undo "received"</h3><p><b class="mono">' + esc(d.chassis) + '</b> ' + esc(d.model + ' ' + d.color) + ' at ' + esc(d.to) +
       '<br><span class="muted">confirmed ' + esc(d.receivedAt) + ' by ' + esc(personName(d.receivedBy)) + (d.receivedProblem ? ' (problem: ' + esc(d.receivedNote) + ')' : '') + '</span></p>' +
@@ -959,6 +991,7 @@ window.CK_BUILD = "2026-12-19T07:21:17.357Z";
     };
   }
   function receivedLine(d) {
+    if (!S.receiveOn) return '';
     if (d.receivedAt) return '<div class="k">Received</div><div>' + (d.receivedProblem ? '<span class="badge urgent">&#x26A0; problem</span> ' + esc(d.receivedNote) + '<br>' : '<span class="badge Delivered">&#x2713; OK</span> ') +
       '<span class="muted">' + esc(d.receivedAt) + ' by ' + esc(personName(d.receivedBy)) + '</span></div>';
     if (awaitingReceipt(d)) return '<div class="k">Received</div><div><span class="badge due">not confirmed yet</span></div>';
@@ -1641,6 +1674,7 @@ window.CK_BUILD = "2026-12-19T07:21:17.357Z";
     var dest = {}; items.forEach(function (d) { dest[d.to] = 1; });
     var places = Object.keys(dest), one = places.length === 1 ? places[0] : '';
     var direct = one && one !== 'TBC';
+    var branchMode = !!myBranch();
     var hubs = hubChoices().filter(function (b) { return b !== one && items.every(function (d) { return d.from !== b; }); });
     var P = { photo: '', lat: '', lng: '' };
     var listH = '<div class="bulklist">' + items.map(function (d) {
@@ -1653,13 +1687,13 @@ window.CK_BUILD = "2026-12-19T07:21:17.357Z";
         : '<p class="muted" style="font-size:13px">' + (one === 'TBC' ? 'These bikes have no destination yet (TBC).' : 'These bikes go to different places (' + esc(places.join(', ')) + ').') +
           ' Choose the branch where you leave them all; each gets a new job from there.</p>') +
       listH +
-      '<div class="hubbox">' +
+      (branchMode ? '' : '<div class="hubbox">' +
       (direct ? '<label class="urgbox" style="margin:0"><input type="checkbox" id="bHubOn" style="width:auto"> Dropping all at an interchange branch instead of ' + esc(one) + '</label>' : '') +
-      '<div id="bHubWrap"' + (direct ? ' class="hidden"' : '') + '><label>Branch where they are left<select id="bHub">' + opts(hubs, '', 'Choose branch') + '</select></label></div></div>' +
+      '<div id="bHubWrap"' + (direct ? ' class="hidden"' : '') + '><label>Branch where they are left<select id="bHub">' + opts(hubs, '', 'Choose branch') + '</select></label></div></div>') +
       '<label>1. Photo of the bikes at the branch <span class="muted" style="font-weight:400">(optional)</span></label>' +
       '<label class="btn block" style="margin-top:6px">Take photo<input id="bPhoto" type="file" accept="image/*" capture="environment" class="hidden"></label>' +
       '<img id="bPrev" class="photo-preview hidden" alt="Proof photo preview">' +
-      '<label>2. Signature of the person receiving them <a href="#" id="bClear" style="float:right">Clear</a></label>' +
+      (sigLabel('bClear') || '<label>2. Signature of the person receiving them <a href="#" id="bClear" style="float:right">Clear</a></label>') +
       '<canvas id="bSig" class="sig"></canvas>' +
       '<div id="bGps" class="gps">3. Getting your location…</div>' +
       '<div id="bGpsNoteWrap" class="hidden"><label>Location not available — reason<input id="bGpsNote" maxlength="200"></label></div>' +
@@ -1678,9 +1712,9 @@ window.CK_BUILD = "2026-12-19T07:21:17.357Z";
       else { $('bGps').textContent = '3. Could not get location.'; $('bGps').className = 'gps bad'; $('bGpsNoteWrap').classList.remove('hidden'); }
     });
     $('bGo').onclick = function () {
-      var hubOn = !direct || ($('bHubOn') && $('bHubOn').checked), hub = hubOn ? $('bHub').value : '';
+      var hubOn = !branchMode && (!direct || ($('bHubOn') && $('bHubOn').checked)), hub = hubOn ? $('bHub').value : '';
       if (hubOn && !hub) { toast('Choose the branch where the bikes are left.', true); return; }
-      if (!pad.hasInk()) { toast('Get the person receiving them to sign.', true); return; }
+      if (!pad.hasInk()) { toast(branchMode ? 'Get the driver to sign.' : 'Get the person receiving them to sign.', true); return; }
       var note = $('bGpsNote') ? $('bGpsNote').value.trim() : '';
       if (P.lat === '' && !note) { toast('Location missing — write the reason.', true); return; }
       var ids = items.map(function (d) { return d.id; });
@@ -1709,6 +1743,8 @@ window.CK_BUILD = "2026-12-19T07:21:17.357Z";
         : '<label class="urgbox" style="margin:0"><input type="checkbox" id="pHubOn" style="width:auto"> Dropping at an interchange branch instead of ' + esc(d.to) + '</label>') +
       '<div id="pHubWrap"' + (tbc ? '' : ' class="hidden"') + '><label>Interchange branch<select id="pHub">' + opts(hubs, '', 'Choose branch') + '</select></label>' +
       '<div class="muted" style="font-size:12px">This drop is recorded as delivered at that branch. A new job from there to <b>' + esc(thenTo(d) || d.to) + '</b> appears in Pending.</div></div></div>';
+    var branchMode = !!myBranch();
+    if (branchMode) hubBox = '';
     openModal('<h3>Proof of delivery</h3><p>' + esc(d.model + ' ' + d.color + ' · ' + d.chassis + ' → ' + d.to) +
       (thenTo(d) ? ' <span class="badge via">then → ' + esc(thenTo(d)) + '</span>' : '') + '</p>' +
       (thenTo(d) ? '<p class="muted" style="font-size:12px;margin-top:-6px">After this, a new job ' + esc(d.to) + ' → ' + esc(thenTo(d)) + ' is added to Pending by itself.</p>' : '') +
@@ -1716,7 +1752,7 @@ window.CK_BUILD = "2026-12-19T07:21:17.357Z";
       '<label>1. Photo of the bike at the branch <span class="muted" style="font-weight:400">(optional)</span></label>' +
       '<label class="btn block" style="margin-top:6px">Take photo<input id="pPhoto" type="file" accept="image/*" capture="environment" class="hidden"></label>' +
       '<img id="pPrev" class="photo-preview hidden" alt="Proof photo preview">' +
-      '<label>2. Recipient signature <a href="#" id="pClear" style="float:right">Clear</a></label>' +
+      (sigLabel('pClear') || '<label>2. Recipient signature <a href="#" id="pClear" style="float:right">Clear</a></label>') +
       '<canvas id="pSig" class="sig"></canvas>' +
       '<div id="pGps" class="gps">3. Getting your location…</div>' +
       '<div id="pGpsNoteWrap" class="hidden"><label>Location not available — reason<input id="pGpsNote" maxlength="200"></label></div>' +
@@ -1735,10 +1771,10 @@ window.CK_BUILD = "2026-12-19T07:21:17.357Z";
       else { $('pGps').textContent = '3. Could not get location.'; $('pGps').className = 'gps bad'; $('pGpsNoteWrap').classList.remove('hidden'); }
     });
     $('pGo').onclick = function () {
-      if (!pad.hasInk()) { toast('Get the recipient to sign.', true); return; }
+      if (!pad.hasInk()) { toast(branchMode ? 'Get the driver to sign.' : 'Get the recipient to sign.', true); return; }
       var note = $('pGpsNote') ? $('pGpsNote').value.trim() : '';
       if (P.lat === '' && !note) { toast('Location missing — write the reason.', true); return; }
-      var hubOn = tbc || ($('pHubOn') && $('pHubOn').checked), hub = hubOn ? $('pHub').value : '';
+      var hubOn = !branchMode && (tbc || ($('pHubOn') && $('pHubOn').checked)), hub = hubOn ? $('pHub').value : '';
       if (hubOn && !hub) { toast('Choose the interchange branch where you leave the bike.', true); return; }
       var item = {
         id: d.id, label: d.model + ' ' + d.color + ' (' + d.chassis + ') to ' + (hub || d.to), savedAt: Date.now(),
@@ -1812,6 +1848,7 @@ window.CK_BUILD = "2026-12-19T07:21:17.357Z";
       (d.hasSig ? '<img id="vSig" class="proof" alt="Signature">' : '') +
       (!d.hasPhoto && !d.hasSig && d.status === 'Delivered' ? '<p class="muted">No proof saved for this delivery.</p>' : '') +
       '<div class="foot"><button class="btn" data-close>Close</button>' + waButton(jobText(d)) + (extra || '') +
+      (mayBranchDeliver(d) ? '<button class="btn ok" data-act="deliver" data-id="' + esc(d.id) + '">Mark delivered</button>' : '') +
       (awaitingReceipt(d) && mayReceive(d) ? '<button class="btn primary" data-act="recv" data-id="' + esc(d.id) + '">Confirm received</button>' : '') +
       (mayUndoRecv(d) ? '<button class="btn" data-act="undorecv" data-id="' + esc(d.id) + '">Undo received</button>' : '') +
       (mayUndo(d) ? '<button class="btn danger" data-act="undo" data-id="' + esc(d.id) + '">&#x21A9; Undo delivered</button>' : '') + '</div>');
@@ -2293,6 +2330,7 @@ window.CK_BUILD = "2026-12-19T07:21:17.357Z";
     if (t.classList && t.classList.contains('dsel')) { var did = t.getAttribute('data-id'); if (t.checked) S.dsel[did] = 1; else delete S.dsel[did]; return renderToday(); }
     if (t.classList && t.classList.contains('dselgrp')) { t.getAttribute('data-ids').split(',').forEach(function (x) { if (t.checked) S.dsel[x] = 1; else delete S.dsel[x]; }); return renderToday(); }
     if (t.id === 'recvBtn' || t.closest('#recvBtn')) return receiveForm(toReceive());
+    if (t.id === 'arriveBtn' || t.closest('#arriveBtn')) return arriveForm();
     if (t.id === 'searchBtn') return searchForm();
     var jr = t.closest('[data-jrny]'); if (jr) { e.preventDefault(); return searchForm(jr.getAttribute('data-jrny')); }
     var fr = t.closest('[data-found]');
@@ -2356,7 +2394,7 @@ window.CK_BUILD = "2026-12-19T07:21:17.357Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '48';
+  var APP_VERSION = '49';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
