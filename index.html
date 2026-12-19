@@ -306,7 +306,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-19T08:37:57.242Z";
+window.CK_BUILD = "2026-12-19T08:46:23.099Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -555,7 +555,7 @@ window.CK_BUILD = "2026-12-19T08:37:57.242Z";
       flushing = false;
       return refreshQueue();
     }).then(function () {
-      if (sent) { toast(sent + (sent === 1 ? ' delivery' : ' deliveries') + ' uploaded. ' + (isRole('Salesman') ? 'Driver told.' : 'Salesman notified.')); if (S.user) afterWrite(); }
+      if (sent) { toast(sent + (sent === 1 ? ' delivery' : ' deliveries') + ' uploaded. ' + (isRole('Salesman', 'Branch Manager') ? 'Driver told.' : 'Salesman notified.')); if (S.user) afterWrite(); }
     });
   }
   window.addEventListener('online', function () { flushQueue(); });
@@ -640,7 +640,8 @@ window.CK_BUILD = "2026-12-19T08:37:57.242Z";
     };
     if (isRole('Admin')) return [all.pending, all.today, all.loading, all.history, all.stats, all.more];
     if (isRole('Sub Admin')) return [all.pending, all.today, all.loading, all.history, all.more];
-    if (isRole('Driver')) return [all.today, all.loading, all.history, all.more];   // no Pending: a driver sees only their own jobs
+    if (isRole('Driver')) return [all.today, all.loading, all.history, all.more];
+    if (isRole('Branch Manager')) return [all.pending, all.today, all.history, all.more];   // no Pending: a driver sees only their own jobs
     return [all.pending, all.history, all.more];
   }
   function buildTabs() {
@@ -704,6 +705,16 @@ window.CK_BUILD = "2026-12-19T08:37:57.242Z";
   function renderPending() {
     var list = S.deliveries.filter(function (d) { return d.status === 'Pending'; });
     if (S.mineOnly) list = list.filter(function (d) { return d.salesman === S.user.email; });
+    // Branch Manager: one chip per branch they look after (jobs from or to it)
+    var bmChips = '';
+    if (isRole('Branch Manager')) {
+      var mb = myBranches(), bc = {};
+      mb.forEach(function (b) { bc[b] = list.filter(function (d) { return d.from === b || d.to === b || d.finalTo === b; }).length; });
+      if (S.bmBranch && mb.indexOf(S.bmBranch) < 0) S.bmBranch = '';
+      bmChips = '<div class="chips"><span class="chip ' + (!S.bmBranch ? 'on' : '') + '" data-bmb="">My branches (' + list.length + ')</span>' +
+        mb.map(function (b) { return '<span class="chip ' + (S.bmBranch === b ? 'on' : '') + '" data-bmb="' + esc(b) + '">&#x1F3EC; ' + esc(b) + ' (' + bc[b] + ')</span>'; }).join('') + '</div>';
+      if (S.bmBranch) list = list.filter(function (d) { return d.from === S.bmBranch || d.to === S.bmBranch || d.finalTo === S.bmBranch; });
+    }
     // Groups: TBC first, then our branches, then dealers. All dealers share one filter chip (there can be many).
     var isDl = function (x) { return x === 'DEALER' || !!dealerOf(x); };
     var branches = {}, nDl = 0;
@@ -721,9 +732,9 @@ window.CK_BUILD = "2026-12-19T08:37:57.242Z";
     shown.sort(function (a, b) { return tbcFirst(a.to).localeCompare(tbcFirst(b.to)) || prio(a).localeCompare(prio(b)) || a.dateAdded.localeCompare(b.dateAdded); });
 
     var h = '<div class="toolbar"><div class="grow"><b>' + list.length + '</b> waiting for delivery</div>';
-    if (isRole('Admin', 'Sub Admin', 'Salesman')) h += '<button class="btn primary small" id="newBtn">+ New</button>';
+    if (isRole('Admin', 'Sub Admin', 'Salesman', 'Branch Manager')) h += '<button class="btn primary small" id="newBtn">+ New</button>';
     h += '</div>';
-    h += receiveBanner() + arriveBanner();
+    h += receiveBanner() + arriveBanner() + bmChips;
     if (isRole('Salesman', 'Admin', 'Sub Admin')) h += '<div class="chips"><span class="chip ' + (S.mineOnly ? 'on' : '') + '" id="mineChip">Only mine</span></div>';
     h += '<div class="chips"><span class="chip ' + (S.pendingFilter === 'ALL' ? 'on' : '') + '" data-f="ALL">All (' + list.length + ')</span>' +
       (nOd ? '<span class="chip hot ' + (S.pendingFilter === '_OD' ? 'on' : '') + '" data-f="_OD">&#x23F0; Overdue (' + nOd + ')</span>' : '') +
@@ -796,8 +807,9 @@ window.CK_BUILD = "2026-12-19T08:37:57.242Z";
   function pendingActions(d) {
     var acts = '';
     if (d.to === 'TBC' && mayChooseDest(d)) acts += '<button class="btn small primary" data-act="dest" data-id="' + esc(d.id) + '">Set destination</button>';
-    if (isMgr() || d.salesman === S.user.email) acts += '<button class="btn small" data-act="edit" data-id="' + esc(d.id) + '">Edit</button>';
-    if (isMgr() || (d.salesman === S.user.email && d.status === 'Pending')) acts += '<button class="btn small danger" data-act="cancel" data-id="' + esc(d.id) + '">Cancel</button>';
+    var bmOk = isRole('Branch Manager') && d.status === 'Pending' && inMyBranches(d);
+    if (isMgr() || d.salesman === S.user.email || bmOk) acts += '<button class="btn small" data-act="edit" data-id="' + esc(d.id) + '">Edit</button>';
+    if (isMgr() || bmOk || (d.salesman === S.user.email && d.status === 'Pending')) acts += '<button class="btn small danger" data-act="cancel" data-id="' + esc(d.id) + '">Cancel</button>';
     return acts;
   }
   /** Needed-by date and urgent flag (set by the salesman). "Hot" = urgent, or needed by tomorrow or earlier. */
@@ -839,18 +851,31 @@ window.CK_BUILD = "2026-12-19T08:37:57.242Z";
       (Object.keys(by).length > 1 || isMgr() ? ' <span class="muted">(' + where + ')</span>' : ' at <b>' + esc(items[0].to) + '</b>') + '<span class="go">Confirm &rsaquo;</span></div>';
   }
   /* ---- Branch salesman marks bikes that arrived at their branch as delivered (19 Dec 2026) ---- */
-  function myBranch() { return isRole('Salesman') && S.user.branch && S.user.branch !== 'All' ? S.user.branch : ''; }
-  function mayBranchDeliver(d) { var b = myBranch(); return !!b && d.to === b && ['Pending', 'Scheduled', 'In Transit'].indexOf(d.status) >= 0 && !S.queued[d.id]; }
+  /** Branches whose arriving bikes this user marks delivered: a branch salesman's one, a Branch Manager's list. */
+  function myBranches() {
+    var b = (S.user && S.user.branch) || '';
+    if (isRole('Branch Manager')) return b.toUpperCase().split(/[\s,;\/|+]+/).filter(function (x) { return x && x !== 'ALL'; });
+    return isRole('Salesman') && b && b !== 'All' ? [b] : [];
+  }
+  function myBranch() { return myBranches().join(', '); }
+  function inMyBranches(d) { var m = myBranches(); return m.indexOf(d.from) >= 0 || m.indexOf(d.to) >= 0 || (!!d.finalTo && m.indexOf(d.finalTo) >= 0); }
+  function mayBranchDeliver(d) { var m = myBranches(); return m.indexOf(d.to) >= 0 && ['Pending', 'Scheduled', 'In Transit'].indexOf(d.status) >= 0 && !S.queued[d.id]; }
   function arriving() { return S.deliveries.filter(mayBranchDeliver); }
   function arriveBanner() {
     var items = arriving(); if (!items.length) return '';
-    return '<div class="recvbar" id="arriveBtn">&#x1F69A; <b>' + items.length + ' bike' + (items.length > 1 ? 's' : '') + '</b> coming to <b>' + esc(myBranch()) + '</b><span class="go">Mark delivered &rsaquo;</span></div>';
+    var by = {}; items.forEach(function (d) { by[d.to] = (by[d.to] || 0) + 1; });
+    var ks = Object.keys(by);
+    return '<div class="recvbar" id="arriveBtn">&#x1F69A; <b>' + items.length + ' bike' + (items.length > 1 ? 's' : '') + '</b> coming to ' +
+      (ks.length === 1 ? '<b>' + esc(ks[0]) + '</b>' : ks.map(function (k) { return esc(k) + ' ' + by[k]; }).join(' · ')) + '<span class="go">Mark delivered &rsaquo;</span></div>';
   }
   function arriveForm() {
     var items = arriving().sort(function (a, b) { return statusRank(a) - statusRank(b) || (a.dateAdded || '').localeCompare(b.dateAdded || ''); });
     if (!items.length) return toast('No bikes coming to ' + myBranch() + ' right now.');
-    var h = '<h3>Bikes coming to ' + esc(myBranch()) + '</h3><p class="muted" style="margin-top:0">Tick the bikes that have arrived, then confirm with the driver\'s signature.</p><div class="bulklist">';
+    var h = '<h3>Bikes coming to ' + esc(myBranch()) + '</h3><p class="muted" style="margin-top:0">Tick the bikes that have arrived, then confirm with the driver\'s signature. One proof covers bikes at one branch.</p><div class="bulklist">';
+    items.sort(function (a, b) { return placeKey(a.to).localeCompare(placeKey(b.to)) || statusRank(a) - statusRank(b); });
+    var lastTo = '';
     items.forEach(function (d) {
+      if (myBranches().length > 1 && d.to !== lastTo) { h += '<div class="rhead">At ' + esc(d.to) + '</div>'; lastTo = d.to; }
       h += '<label class="rrow"><input type="checkbox" class="asel" value="' + esc(d.id) + '"' + (d.status === 'In Transit' ? ' checked' : '') + ' style="width:auto"> <span><b class="mono">' + esc(d.chassis) + '</b> ' + esc(d.model + ' ' + d.color) +
         ' <span class="muted">from ' + esc(d.from) + ' · ' + (d.status === 'In Transit' ? 'on the lorry' : d.status === 'Scheduled' ? 'planned' : 'not planned yet') + (d.driver ? ' · ' + esc(shortName(d.driver)) : '') + '</span></span></label>';
     });
@@ -860,6 +885,8 @@ window.CK_BUILD = "2026-12-19T08:37:57.242Z";
       var ids = [].slice.call(document.querySelectorAll('.asel:checked')).map(function (x) { return x.value; });
       if (!ids.length) return toast('Tick the bikes that arrived.', true);
       var pick = ids.map(byId).filter(Boolean);
+      var at = {}; pick.forEach(function (d) { at[d.to] = 1; });
+      if (Object.keys(at).length > 1) return toast('Tick bikes at one branch at a time (now: ' + Object.keys(at).join(', ') + ').', true);
       closeModal();
       if (pick.length === 1) deliverForm(pick[0]); else bulkDeliverForm(pick);
     };
@@ -867,7 +894,7 @@ window.CK_BUILD = "2026-12-19T08:37:57.242Z";
   function statusRank(d) { return d.status === 'In Transit' ? 0 : d.status === 'Scheduled' ? 1 : 2; }
   /** Who signs: at a branch the salesman is the one marking, so the driver (or lorry person) must sign, not the salesman. */
   function sigLabel(id) {
-    return isRole('Salesman') ? '<label>2. Driver\'s signature <a href="#" id="' + id + '" style="float:right">Clear</a></label>' +
+    return isRole('Salesman', 'Branch Manager') ? '<label>2. Driver\'s signature <a href="#" id="' + id + '" style="float:right">Clear</a></label>' +
       '<div class="warnbox" style="margin:4px 0 6px">&#x270D; Hand the phone to the <b>driver</b> (or the lorry person who brought the bike) to sign. Do not sign yourself.</div>' : '';
   }
   function receiveForm(items, one) {
@@ -1048,7 +1075,7 @@ window.CK_BUILD = "2026-12-19T08:37:57.242Z";
       '<div class="row"><input id="fChassis" value="' + esc(d.chassis || '') + '" autocapitalize="characters" maxlength="' + (d.id ? 20 : 6) + '" placeholder="6 letters or numbers">' +
       (canScan ? '<label class="btn" style="flex:0 0 auto;margin:4px 0 0;color:inherit">Scan<input id="fScan" type="file" accept="image/*" capture="environment" class="hidden"></label>' : '') +
       '</div>' +
-      placeField('fFrom', 'From', d.from || (S.user.branch !== 'All' ? S.user.branch : ''), 'from') +
+      placeField('fFrom', 'From', d.from || (!isRole('Branch Manager') && S.user.branch !== 'All' ? S.user.branch : ''), 'from') +
       placeField('fTo', 'To (final destination)', thenTo(d) || d.to || '', 'to') +
       '<label>Via interchange <span class="muted" style="font-weight:400">(optional – bike stops at this branch first)</span><select id="fVia">' +
       opts(hubChoices(), thenTo(d) ? d.to : '', 'Direct – no interchange') + '</select></label>' +
@@ -1264,7 +1291,10 @@ window.CK_BUILD = "2026-12-19T08:37:57.242Z";
     return '<button class="btn small" data-act="view" data-id="' + esc(d.id) + '">View proof</button>' +
       (isMgr() ? '<button class="btn small" data-act="fix" data-id="' + esc(d.id) + '">Fix details</button>' : '');
   }
-  function todayActions(d) { return d.status === 'In Transit' ? transitActions(d) : d.status === 'Scheduled' ? schedActions(d) : doneActions(d); }
+  function todayActions(d) {
+    if (isRole('Branch Manager')) return d.status === 'Delivered' ? '<button class="btn small" data-act="view" data-id="' + esc(d.id) + '">View proof</button>'
+      : mayBranchDeliver(d) ? '<button class="btn ok small" data-act="deliver" data-id="' + esc(d.id) + '">Mark delivered</button>' : '';
+    return d.status === 'In Transit' ? transitActions(d) : d.status === 'Scheduled' ? schedActions(d) : doneActions(d); }
   function shortName(email) { var n = personName(email) || ''; return n.split(' ')[0]; }
   /**
    * Overview: one short table per stop (destination), one line per bike. Tap a line for the full details and its buttons.
@@ -1425,7 +1455,7 @@ window.CK_BUILD = "2026-12-19T08:37:57.242Z";
           (x.address ? '<small>' + esc(x.address) + '</small>' : '') + '</div>';
       }).join('');
       if (!ds.length) h += '<div class="pp-none">' + (t ? 'No dealer matches "' + esc(t) + '".' : 'No dealers yet.') + '</div>';
-      if (isRole('Admin', 'Sub Admin', 'Salesman')) h += '<div class="pp-item pp-new" data-new="1">+ Add new dealer' + (t && !br.length ? ' "' + esc(t) + '"' : '') + '</div>';
+      if (isRole('Admin', 'Sub Admin', 'Salesman', 'Branch Manager')) h += '<div class="pp-item pp-new" data-new="1">+ Add new dealer' + (t && !br.length ? ' "' + esc(t) + '"' : '') + '</div>';
       list.innerHTML = h; list.classList.remove('hidden');
     };
     var exact = function () {
@@ -1567,7 +1597,7 @@ window.CK_BUILD = "2026-12-19T08:37:57.242Z";
     return '<a class="btn wa' + (cls ? ' ' + cls : '') + '" href="' + esc(waHref(text)) + '" target="_blank" rel="noopener">' + (label || '&#x1F4AC; WhatsApp') + '</a>';
   }
   function mayChooseDest(d) {
-    return isMgr() || d.salesman === S.user.email || (isRole('Driver') && d.driver === S.user.email);
+    return isMgr() || (isRole('Branch Manager') && inMyBranches(d)) || d.salesman === S.user.email || (isRole('Driver') && d.driver === S.user.email);
   }
   function destForm(d) {
     openModal('<h3>Set destination</h3><p>' + esc(d.model + ' ' + d.color + ' · ' + d.chassis + ' · from ' + d.from) + '</p>' +
@@ -1849,7 +1879,7 @@ window.CK_BUILD = "2026-12-19T08:37:57.242Z";
       (d.hasSig ? '<img id="vSig" class="proof" alt="Signature">' : '') +
       (!d.hasPhoto && !d.hasSig && d.status === 'Delivered' ? '<p class="muted">No proof saved for this delivery.</p>' : '') +
       '<div class="foot"><button class="btn" data-close>Close</button>' + waButton(jobText(d)) + (extra || '') +
-      (mayBranchDeliver(d) ? '<button class="btn ok" data-act="deliver" data-id="' + esc(d.id) + '">Mark delivered</button>' : '') +
+      (mayBranchDeliver(d) && !/data-act="deliver"/.test(extra || '') ? '<button class="btn ok" data-act="deliver" data-id="' + esc(d.id) + '">Mark delivered</button>' : '') +
       (awaitingReceipt(d) && mayReceive(d) ? '<button class="btn primary" data-act="recv" data-id="' + esc(d.id) + '">Confirm received</button>' : '') +
       (mayUndoRecv(d) ? '<button class="btn" data-act="undorecv" data-id="' + esc(d.id) + '">Undo received</button>' : '') +
       (mayUndo(d) ? '<button class="btn danger" data-act="undo" data-id="' + esc(d.id) + '">&#x21A9; Undo delivered</button>' : '') + '</div>');
@@ -2297,12 +2327,20 @@ window.CK_BUILD = "2026-12-19T08:37:57.242Z";
     openModal('<h3>' + (isNew ? 'Add user' : 'Edit user') + '</h3>' +
       '<label>Email<input id="uEmail" type="email" value="' + esc(u.email || '') + '"' + (isNew ? '' : ' disabled') + '></label>' +
       '<label>Name<input id="uName" value="' + esc(u.name || '') + '"></label>' +
-      '<div class="row"><label>Role<select id="uRole">' + opts(['Admin', 'Sub Admin', 'Salesman', 'Driver'], u.role, 'Role') + '</select></label>' +
-      '<label>Branch<select id="uBranch">' + opts(branches, u.branch, 'Branch') + '</select></label></div>' +
+      '<div class="row"><label>Role<select id="uRole">' + opts(['Admin', 'Sub Admin', 'Salesman', 'Driver', 'Branch Manager'], u.role, 'Role') + '</select></label>' +
+      '<label id="uBranchL">Branch<select id="uBranch">' + opts(branches, u.branch, 'Branch') + '</select></label></div>' +
+      '<div id="uBms" class="hidden"><label>Branches this manager looks after</label><div class="chips">' +
+      S.lists.branches.filter(function (b) { return isOurBranch(b); }).map(function (b) {
+        var on = (u.role === 'Branch Manager') && String(u.branch || '').toUpperCase().split(/[\s,;\/|+]+/).indexOf(b) >= 0;
+        return '<label class="chip" style="cursor:pointer"><input type="checkbox" class="ubm" value="' + esc(b) + '" style="width:auto;margin-right:4px"' + (on ? ' checked' : '') + '>' + esc(b) + '</label>';
+      }).join('') + '</div></div>' +
       '<label><input type="checkbox" id="uActive" style="width:auto"' + (u.active ? ' checked' : '') + '> Active (can sign in)</label>' +
       '<div class="foot"><button class="btn" data-close>Close</button><button class="btn primary" id="uSave">Save</button></div>');
+    var bmMode = function () { var on = $('uRole').value === 'Branch Manager'; $('uBms').classList.toggle('hidden', !on); $('uBranchL').classList.toggle('hidden', on); };
+    $('uRole').onchange = bmMode; bmMode();
     $('uSave').onclick = function () {
-      call('saveUser', { isNew: isNew, email: $('uEmail').value, name: $('uName').value, role: $('uRole').value, branch: $('uBranch').value, active: $('uActive').checked })
+      var br = $('uRole').value === 'Branch Manager' ? [].slice.call(document.querySelectorAll('.ubm:checked')).map(function (x) { return x.value; }).join(', ') : $('uBranch').value;
+      call('saveUser', { isNew: isNew, email: $('uEmail').value, name: $('uName').value, role: $('uRole').value, branch: br, active: $('uActive').checked })
         .then(function () { closeModal(); toast('User saved' + (isNew ? ' — now set their PIN' : '')); loadUsers(); });
     };
   }
@@ -2362,6 +2400,7 @@ window.CK_BUILD = "2026-12-19T08:37:57.242Z";
       var ids = todayList().filter(function (d) { return d.status === 'Scheduled' && (S.todayDriver === 'ALL' || !isMgr() || todayDriverOf(d) === S.todayDriver); }).map(function (d) { return d.id; });
       return startTrip(ids);
     }
+    var bmb = t.closest('[data-bmb]'); if (bmb) { S.bmBranch = bmb.getAttribute('data-bmb'); return renderPending(); }
     var chip = t.closest('[data-f]'); if (chip) { S.pendingFilter = chip.getAttribute('data-f'); return renderPending(); }
     var tdc = t.closest('[data-td]'); if (tdc) { S.todayDriver = tdc.getAttribute('data-td'); return renderToday(); }
     var tv = t.closest('[data-tv]'); if (tv) { S.todayView = tv.getAttribute('data-tv'); store.set('ck_tv', S.todayView); return renderToday(); }
@@ -2438,7 +2477,7 @@ window.CK_BUILD = "2026-12-19T08:37:57.242Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '55';
+  var APP_VERSION = '56';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
@@ -2604,7 +2643,7 @@ window.CK_BUILD = "2026-12-19T08:37:57.242Z";
   function pushCard() {
     if (!S.pushCfg) return '';
     var h = '<h2>Notifications</h2>';
-    var why = isRole('Salesman') ? 'Get a message on this phone the moment your bikes are delivered.'
+    var why = isRole('Branch Manager') ? 'Get a message on this phone the moment bikes arrive at your branches.' : isRole('Salesman') ? 'Get a message on this phone the moment your bikes are delivered.'
       : isRole('Driver') ? 'Get a message on this phone when bikes are added to your Today list.'
       : 'Get a message on this phone when a new urgent request comes in, and when bikes you requested are delivered.';
     if (!window.CK_BUILD) return h + '<p class="muted" style="font-size:13px">Open the fast app to turn on notifications.</p>';
