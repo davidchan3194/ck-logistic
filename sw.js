@@ -60,7 +60,13 @@ self.addEventListener('push', function (e) {
   var d = j.data || j, n = j.notification || {};
   var opts = { body: d.body || n.body || '', icon: 'icon-192.png', data: { url: d.url || './' } };
   if (d.tag) opts.tag = d.tag;
-  e.waitUntil(self.registration.showNotification(d.title || n.title || 'CK Logistic', opts));
+  e.waitUntil(Promise.all([
+    self.registration.showNotification(d.title || n.title || 'CK Logistic', opts),
+    // An open app refreshes its bell and lists.
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (list) {
+      list.forEach(function (c) { c.postMessage({ type: 'pushed' }); });
+    })
+  ]));
 });
 self.addEventListener('notificationclick', function (e) {
   e.notification.close();
