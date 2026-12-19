@@ -306,7 +306,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-19T07:59:41.853Z";
+window.CK_BUILD = "2026-12-19T08:08:07.042Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -1862,7 +1862,7 @@ window.CK_BUILD = "2026-12-19T07:59:41.853Z";
   }
 
   /* ---------------- History ---------------- */
-  var H = { q: '', from: '', to: '', items: null, total: 0, shown: 0, remote: false };
+  var H = { q: '', from: '', to: '', drv: '', items: null, total: 0, shown: 0, remote: false };
   var H_PAGE = 50;
   function renderHistory() {
     if (!H.from) { H.to = S.today; H.from = shiftDate(S.today, -30); }
@@ -1870,6 +1870,9 @@ window.CK_BUILD = "2026-12-19T07:59:41.853Z";
       '<p class="muted" style="font-size:12px;margin:-4px 0 6px">Delivered and cancelled jobs between two dates. To find one bike by chassis or plate, use &#x1F50D; at the top.</p>' +
       '<div class="row"><label>From<input id="hFrom" type="date" value="' + esc(H.from) + '"></label>' +
       '<label>To<input id="hTo" type="date" value="' + esc(H.to) + '"></label></div>' +
+      (isRole('Driver') ? '' : '<label>Driver<select id="hDrv"><option value="">All drivers</option>' +
+        driverChoices().map(function (o) { return '<option value="' + esc(o.value) + '"' + (H.drv === o.value ? ' selected' : '') + '>' + esc(o.label) + '</option>'; }).join('') +
+        '<option value="-"' + (H.drv === '-' ? ' selected' : '') + '>No driver</option></select></label>') +
       '<button class="btn primary block" id="hGo">Search</button><div id="hRes" style="margin-top:12px"></div>';
     $('view').innerHTML = h;
     searchHistory();
@@ -1878,26 +1881,27 @@ window.CK_BUILD = "2026-12-19T07:59:41.853Z";
    * so searches inside that window are answered on the phone at once. Older dates ask the server. */
   var LOCAL_DAYS = 44;
   function searchHistory() {
-    H.q = $('hQ').value.trim(); H.from = $('hFrom').value; H.to = $('hTo').value;
+    H.q = $('hQ').value.trim(); H.from = $('hFrom').value; H.to = $('hTo').value; H.drv = $('hDrv') ? $('hDrv').value : '';
     if (H.from && H.from >= shiftDate(S.today, -LOCAL_DAYS)) {
       var q = H.q.toUpperCase();
       var res = S.deliveries.filter(function (d) {
         if (d.status !== 'Delivered' && d.status !== 'Cancelled') return false;
         var day = d.deliveryDate || d.dateAdded;
         if (day < H.from || (H.to && day > H.to)) return false;
+        if (H.drv && (H.drv === '-' ? !!d.driver : d.driver !== H.drv)) return false;
         return !q || [d.model, d.color, d.chassis, d.from, d.to, d.salesman].join(' ').toUpperCase().indexOf(q) >= 0;
       }).sort(function (a, b) { return (b.deliveryDate || b.dateAdded).localeCompare(a.deliveryDate || a.dateAdded); });
       H.items = res; H.total = res.length; H.shown = H_PAGE; H.remote = false;
       return drawHistory();
     }
     H.remote = true;
-    call('history', { q: H.q, from: H.from, to: H.to, offset: 0, limit: H_PAGE }).then(function (r) { H.items = r.items; H.total = r.total; H.shown = H_PAGE; drawHistory(); });
+    call('history', { q: H.q, from: H.from, to: H.to, driver: H.drv, offset: 0, limit: H_PAGE }).then(function (r) { H.items = r.items; H.total = r.total; H.shown = H_PAGE; drawHistory(); });
   }
   function moreHistory() {
     if (H.shown < H.items.length) { H.shown += H_PAGE; return drawHistory(true); }
     if (!H.remote || H.items.length >= H.total) return;
     var b = $('hMore'); if (b) { b.disabled = true; b.textContent = 'Loading…'; }
-    call('history', { q: H.q, from: H.from, to: H.to, offset: H.items.length, limit: H_PAGE }).then(function (r) {
+    call('history', { q: H.q, from: H.from, to: H.to, driver: H.drv, offset: H.items.length, limit: H_PAGE }).then(function (r) {
       var seen = {}; H.items.forEach(function (x) { seen[x.id] = 1; });
       H.items = H.items.concat(r.items.filter(function (x) { return !seen[x.id]; })); H.total = r.total; H.shown += H_PAGE; drawHistory(true);
     });
@@ -2418,6 +2422,7 @@ window.CK_BUILD = "2026-12-19T07:59:41.853Z";
     }
   });
   document.addEventListener('change', function (e) {
+    if (e.target && e.target.id === 'hDrv') return searchHistory();
     if (e.target.classList && e.target.classList.contains('sel')) {
       var id = e.target.getAttribute('data-id');
       if (e.target.checked) S.selected[id] = 1; else delete S.selected[id];
@@ -2441,7 +2446,7 @@ window.CK_BUILD = "2026-12-19T07:59:41.853Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '50';
+  var APP_VERSION = '51';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
