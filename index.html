@@ -249,6 +249,14 @@
   .recvbar .go { margin-left: auto; font-weight: 700; color: var(--ok, #15803d); }
   .rhead { font-weight: 700; margin: 10px 0 4px; font-size: 13px; }
   .rrow { display: flex; gap: 8px; align-items: flex-start; padding: 6px 0; border-bottom: 1px solid #eee; font-weight: 400; margin: 0; }
+  .seg { display: inline-flex; border: 1px solid var(--line, #ddd); border-radius: 10px; overflow: hidden; margin: 2px 0 6px; }
+  .seg .segb { border: 0; background: #fff; padding: 7px 14px; font: inherit; font-size: 13px; cursor: pointer; color: #444; }
+  .seg .segb.on { background: var(--brand, #c8102e); color: #fff; font-weight: 700; }
+  .ptag { font-size: 10px; padding: 0 4px; border-radius: 4px; background: #e0e7ff; color: #3730a3; font-family: inherit; font-weight: 600; vertical-align: 1px; }
+  .sres { max-height: 60vh; overflow: auto; margin-top: 8px; }
+  .sgrp { border: 1px solid #eee; border-radius: 10px; padding: 8px 10px; margin: 8px 0; }
+  .sgrp .sh { margin-bottom: 4px; }
+  .srow { padding: 6px 0; border-top: 1px solid #f2f2f2; cursor: pointer; }
 </style>
 
 </head>
@@ -256,6 +264,7 @@
   <header id="topbar" class="hidden">
     <div class="brand">CK Logistic</div>
     <div class="who" id="who"></div>
+    <button class="icon-btn" id="searchBtn" title="Find a bike" aria-label="Find a bike by chassis or plate">&#x1F50D;</button>
     <button class="icon-btn bell" id="bellBtn" title="Notifications" aria-label="Notifications">&#x1F514;<span id="bellN" class="belln hidden"></span></button>
     <button class="icon-btn" id="refreshBtn" title="Refresh" aria-label="Refresh">&#x21bb;</button>
   </header>
@@ -289,7 +298,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-19T05:42:12.578Z";
+window.CK_BUILD = "2026-12-19T05:48:06.030Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -742,7 +751,7 @@ window.CK_BUILD = "2026-12-19T05:42:12.578Z";
           h += '<tr data-row="' + esc(d.id) + '" class="' + (S.selected[d.id] ? 'picked' : '') + (d.saving ? ' saving' : '') + hotCls + '">' +
             (isMgr() ? '<td class="ck"><input type="checkbox" class="sel" data-id="' + esc(d.id) + '"' + (S.selected[d.id] ? ' checked' : '') + '></td>' : '') +
             '<td class="nowrap' + (od ? ' late' : '') + '">' + esc(shortDate(d.dateAdded)) + (od && w ? ' <span class="late-dot" title="waiting ' + w + ' days">' + w + 'd</span>' : '') + (d.saving ? ' <span class="saving-dot">saving…</span>' : '') + '</td>' +
-            '<td class="nowrap mono">' + esc(d.chassis) + '</td><td class="nowrap">' + esc(d.model) + '</td><td class="nowrap">' + esc(d.color) + '</td>' +
+            '<td class="nowrap mono">' + esc(d.chassis) + idTag(d) + '</td><td class="nowrap">' + esc(d.model) + '</td><td class="nowrap">' + esc(d.color) + '</td>' +
             '<td class="from">' + esc(d.from) + '</td><td class="rmk">' + (thenTo(d) ? '<span class="tag via">&rarr; ' + esc(thenTo(d)) + '</span> ' : '') + esc(d.remark) + '</td></tr>';
         });
         h += '</tbody></table></div>';
@@ -787,6 +796,21 @@ window.CK_BUILD = "2026-12-19T05:42:12.578Z";
   function isOpen(d) { return d.status === 'Pending' || d.status === 'Scheduled' || d.status === 'In Transit'; }
   function dueIn(d) { if (!d.neededBy) return null; var n = daysSince(d.neededBy); return n === null ? null : -n; }
   function isHot(d) { var n = dueIn(d); return isOpen(d) && (!!d.urgent || (n !== null && n <= 1)); }
+  /** Chassis (exactly 6) or number plate (2-10 letters and numbers, at least one of each). */
+  function idOk(v, plate) { return plate ? /^[A-Z0-9]{2,10}$/.test(v) && /[A-Z]/.test(v) && /\d/.test(v) : /^[A-Z0-9]{6}$/.test(v); }
+  function idPick(id, plate) {
+    return '<div class="seg" id="' + id + '"><button type="button" class="segb' + (plate ? '' : ' on') + '" data-idt="0">Chassis no.</button>' +
+      '<button type="button" class="segb' + (plate ? ' on' : '') + '" data-idt="1">No. plate</button></div>';
+  }
+  function wireIdPick(id, cb) {
+    var box = $(id); if (!box) return;
+    box.onclick = function (e) {
+      var b = e.target.closest('.segb'); if (!b) return;
+      [].forEach.call(box.children, function (x) { x.classList.toggle('on', x === b); });
+      cb(b.getAttribute('data-idt') === '1');
+    };
+  }
+  function idTag(d) { return d.plate ? ' <span class="ptag">plate</span>' : ''; }
   function chKey(v) { return String(v || '').replace(/^'/, '').toUpperCase().replace(/\s+/g, '').replace(/^0+/, ''); }
   /** Overdue = open and waiting "Overdue days" or more (Settings tab, default 3), or past the needed-by date. */
   function isOverdue(d) {
@@ -835,6 +859,59 @@ window.CK_BUILD = "2026-12-19T05:42:12.578Z";
       send(true);
     };
   }
+  /* ---- Search a chassis or plate from any tab: open and recent jobs on the phone, older ones from History ---- */
+  function searchForm(q) {
+    openModal('<h3>&#x1F50D; Find a bike</h3><input id="sQ" autocapitalize="characters" autocomplete="off" placeholder="Chassis or plate, e.g. 1552 or WXY1234" value="' + esc(q || '') + '">' +
+      '<div id="sRes" class="sres"><p class="muted">Type at least 3 letters or numbers. Matches anywhere in the chassis or plate.</p></div>' +
+      '<div class="foot"><button class="btn" data-close>Close</button></div>');
+    var timer = null, seq = 0;
+    var run = function () {
+      var raw = $('sQ').value.toUpperCase().replace(/\s+/g, ''), k = chKey(raw);
+      if (raw !== $('sQ').value) $('sQ').value = raw;
+      if (k.length < 3 && raw.length < 3) { $('sRes').innerHTML = '<p class="muted">Type at least 3 letters or numbers.</p>'; return; }
+      var hit = function (x) { var c = chKey(x.chassis); return c.indexOf(k) >= 0 || String(x.chassis).toUpperCase().indexOf(raw) >= 0; };
+      var local = S.deliveries.filter(function (x) { return !x.saving && hit(x); });
+      drawSearch(local, true);
+      var my = ++seq;
+      call('history', { from: '2000-01-01', to: S.today, q: k || raw }, true).then(function (r) {
+        if (my !== seq || !$('sRes')) return;
+        var ids = {}; local.forEach(function (x) { ids[x.id] = 1; });
+        var older = (r.items || []).filter(function (x) { return !ids[x.id] && hit(x); });
+        older.forEach(function (x) { x._old = true; });
+        S._found = local.concat(older);
+        drawSearch(S._found, false);
+      }, function () { if (my === seq && $('sRes')) drawSearch(local, false, true); });
+    };
+    $('sQ').addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(run, 250); });
+    $('sQ').focus(); if (q) run();
+  }
+  function drawSearch(items, loading, failed) {
+    S._found = items;
+    var order = { 'In Transit': 0, 'Scheduled': 1, 'Pending': 2, 'Delivered': 3, 'Cancelled': 4 };
+    var groups = {}, keys = [];
+    items.forEach(function (x) { var c = chKey(x.chassis); if (!groups[c]) { groups[c] = []; keys.push(c); } groups[c].push(x); });
+    keys.sort(function (a, b) {
+      var oa = Math.min.apply(null, groups[a].map(function (x) { return order[x.status]; })), ob = Math.min.apply(null, groups[b].map(function (x) { return order[x.status]; }));
+      return oa - ob || a.localeCompare(b);
+    });
+    var h = '';
+    if (!items.length) h = loading ? '<p class="muted">Searching…</p>' : '<p class="muted">Nothing found' + (failed ? ' (no connection for older records)' : '') + '.</p>';
+    keys.slice(0, 30).forEach(function (c) {
+      var g = groups[c].sort(function (a, b) { return (a.dateAdded || '').localeCompare(b.dateAdded || '') || (a.deliveredAt || '').localeCompare(b.deliveredAt || ''); });
+      var f = g[0];
+      h += '<div class="sgrp"><div class="sh"><b class="mono">' + esc(f.chassis) + '</b>' + idTag(f) + ' ' + esc(f.model + ' ' + f.color) + (g.length > 1 ? ' <span class="muted">· ' + g.length + ' trips</span>' : '') + '</div>';
+      g.forEach(function (x) {
+        h += '<div class="srow" data-found="' + esc(x.id) + '"><span class="badge ' + esc(x.status) + '">' + esc(x.status) + '</span> ' + esc(x.from) + ' → ' + esc(x.to) +
+          (thenTo(x) ? ' <span class="muted">then ' + esc(thenTo(x)) + '</span>' : '') +
+          '<div class="muted" style="font-size:12px">added ' + esc(shortDate(x.dateAdded)) + (x.deliveryDate ? ' · delivered ' + esc(shortDate(x.deliveryDate)) : '') +
+          (x.driver ? ' · ' + esc(shortName(x.driver)) : '') + (x.receivedAt ? (x.receivedProblem ? ' · &#x26A0; problem on arrival' : ' · &#x2713; received') : '') + '</div></div>';
+      });
+      h += '</div>';
+    });
+    if (keys.length > 30) h += '<p class="muted">' + (keys.length - 30) + ' more – type more of the number.</p>';
+    if (loading && items.length) h += '<p class="muted" style="font-size:12px">Looking in older records…</p>';
+    $('sRes').innerHTML = h;
+  }
   function receivedLine(d) {
     if (d.receivedAt) return '<div class="k">Received</div><div>' + (d.receivedProblem ? '<span class="badge urgent">&#x26A0; problem</span> ' + esc(d.receivedNote) + '<br>' : '<span class="badge Delivered">&#x2713; OK</span> ') +
       '<span class="muted">' + esc(d.receivedAt) + ' by ' + esc(personName(d.receivedBy)) + '</span></div>';
@@ -881,7 +958,8 @@ window.CK_BUILD = "2026-12-19T05:42:12.578Z";
       '<datalist id="dlModel">' + (L.models || []).map(function (v) { return '<option value="' + esc(v) + '">'; }).join('') + '</datalist>' +
       '<label>Colour<input id="fColor" list="dlColor" maxlength="40" autocapitalize="characters" autocomplete="off" placeholder="Type colour" value="' + esc(d.color || '') + '"></label>' +
       '<datalist id="dlColor">' + (L.colors || []).map(function (v) { return '<option value="' + esc(v) + '">'; }).join('') + '</datalist>' +
-      '<label for="fChassis">Chassis / plate no. <span class="muted" id="fChCount" style="float:right;font-weight:400"></span></label><div class="row"><input id="fChassis" value="' + esc(d.chassis || '') + '" autocapitalize="characters" maxlength="' + (d.id ? 20 : 6) + '" placeholder="6 letters or numbers">' +
+      '<label for="fChassis">Chassis or no. plate <span class="muted" id="fChCount" style="float:right;font-weight:400"></span></label>' + idPick('fIdt', d.plate) +
+      '<div class="row"><input id="fChassis" value="' + esc(d.chassis || '') + '" autocapitalize="characters" maxlength="' + (d.id ? 20 : 6) + '" placeholder="6 letters or numbers">' +
       (canScan ? '<label class="btn" style="flex:0 0 auto;margin:4px 0 0;color:inherit">Scan<input id="fScan" type="file" accept="image/*" capture="environment" class="hidden"></label>' : '') +
       '</div>' +
       placeField('fFrom', 'From', d.from || (S.user.branch !== 'All' ? S.user.branch : ''), 'from') +
@@ -901,12 +979,20 @@ window.CK_BUILD = "2026-12-19T05:42:12.578Z";
     wirePlace('fTo', 'to', function () { return $('fFrom').value; });
     // Chassis must be exactly 6 letters/numbers. An old record keeps its chassis as it is if not changed.
     var origCh = String(d.chassis || '').toUpperCase().replace(/\s+/g, '');
+    var plate = !!d.plate;
     var countCh = function () {
       var v = $('fChassis').value.toUpperCase().replace(/\s+/g, '');
-      var ok = /^[A-Z0-9]{6}$/.test(v) || (d.id && v === origCh);
-      $('fChCount').textContent = v.length + ' / 6';
+      var ok = idOk(v, plate) || (d.id && v === origCh);
+      $('fChCount').textContent = plate ? (v.length ? (ok ? 'plate OK' : 'e.g. WXY1234') : '') : v.length + ' / 6';
       $('fChCount').style.color = ok ? 'var(--ok)' : (v.length ? 'var(--bad)' : '');
     };
+    var setKind = function () {
+      $('fChassis').maxLength = d.id ? 20 : (plate ? 10 : 6);
+      $('fChassis').placeholder = plate ? 'Number plate, e.g. WXY1234' : '6 letters or numbers';
+      countCh();
+    };
+    wireIdPick('fIdt', function (isPlate) { plate = isPlate; setKind(); $('fChassis').focus(); });
+    setTimeout(setKind, 0);
     $('fChassis').addEventListener('input', function () {
       var el = $('fChassis'), clean = el.value.toUpperCase().replace(/\s+/g, '');
       if (clean !== el.value) el.value = clean; // no spaces, capitals only
@@ -925,7 +1011,7 @@ window.CK_BUILD = "2026-12-19T05:42:12.578Z";
     $('fSave').onclick = function () {
       var p = { id: d.id, model: $('fModel').value.trim().toUpperCase(), color: $('fColor').value.trim().toUpperCase(), chassis: $('fChassis').value,
                 from: $('fFrom').value, to: $('fTo').value, remark: $('fRemark').value,
-                neededBy: $('fNeed').value || '', urgent: $('fUrgent').checked, via: $('fVia').value || '' };
+                neededBy: $('fNeed').value || '', urgent: $('fUrgent').checked, via: $('fVia').value || '', idType: plate ? 'Plate' : 'Chassis' };
       if (p.via && (p.via === p.from || p.via === p.to)) { toast('The interchange must be different from From and To.', true); return; }
       if (p.neededBy && p.neededBy < S.today && p.neededBy !== (d.neededBy || '')) { toast('Needed-by date cannot be in the past.', true); return; }
       if (!p.from) { toast('Choose From from the list (a branch or a dealer).', true); $('fFromQ').focus(); return; }
@@ -934,8 +1020,8 @@ window.CK_BUILD = "2026-12-19T05:42:12.578Z";
       if (p.from === p.to) { toast('From and To cannot be the same place.', true); return; }
       if (isDealer() && !p.remark.trim()) { toast('Remark is required for dealer deliveries.', true); $('fRemark').focus(); return; }
       var chk = p.chassis.toUpperCase().replace(/\s+/g, '');
-      if (!(d.id && chk === origCh) && !/^[A-Z0-9]{6}$/.test(chk)) {
-        toast('Chassis/Plate No. must be exactly 6 letters or numbers (you entered ' + chk.length + ').', true);
+      if (!(d.id && chk === origCh) && !idOk(chk, plate)) {
+        toast(plate ? 'No. plate must be 2 to 10 letters and numbers, e.g. WXY1234.' : 'Chassis must be exactly 6 letters or numbers (you entered ' + chk.length + '). For a number plate, tap "No. plate".', true);
         $('fChassis').focus(); return;
       }
       // Same duplicate check as the server (leading zeros ignored: 001552 = 1552), done on the phone so the answer is instant.
@@ -970,13 +1056,13 @@ window.CK_BUILD = "2026-12-19T05:42:12.578Z";
     if (isNew) {
       tmp = { id: 'tmp' + Date.now(), dateAdded: S.today, model: p.model, color: p.color, chassis: ch, from: p.from, to: p.to,
         salesman: S.user.email, driver: '', status: 'Pending', today: false, deliveryDate: '', remark: p.remark, neededBy: p.neededBy, urgent: p.urgent,
-        hasPhoto: false, hasSig: false, location: '', stop: '', tripStartedAt: '', deliveredAt: '', cancelReason: '', saving: true,
+        hasPhoto: false, hasSig: false, location: '', stop: '', tripStartedAt: '', deliveredAt: '', cancelReason: '', saving: true, plate: p.idType === 'Plate',
         finalTo: p.via ? p.to : '' };
       if (p.via) tmp.to = p.via;
       S.deliveries.push(tmp);
     } else {
       old = JSON.parse(JSON.stringify(d));
-      ['model', 'color', 'from', 'to', 'remark', 'neededBy', 'urgent'].forEach(function (k) { d[k] = p[k]; });
+      ['model', 'color', 'from', 'to', 'remark', 'neededBy', 'urgent'].forEach(function (k) { d[k] = p[k]; }); d.plate = p.idType === 'Plate';
       d.finalTo = p.via ? p.to : ''; if (p.via) d.to = p.via;
       d.chassis = ch; d.saving = true;
     }
@@ -1378,7 +1464,7 @@ window.CK_BUILD = "2026-12-19T05:42:12.578Z";
     openModal('<h3>Fix delivered job</h3><p class="muted" style="font-size:13px">For mistakes found after delivery. Every change is recorded with your name. Proof photo and signature stay as they are.</p>' +
       '<div class="row"><label>Motor model<input id="xfModel" maxlength="40" autocapitalize="characters" value="' + esc(d.model) + '"></label>' +
       '<label>Colour<input id="xfColor" maxlength="40" autocapitalize="characters" value="' + esc(d.color) + '"></label></div>' +
-      '<label>Chassis / plate no.<input id="xfChassis" autocapitalize="characters" maxlength="20" value="' + esc(d.chassis) + '"></label>' +
+      '<label>Chassis or no. plate</label>' + idPick('xfIdt', d.plate) + '<input id="xfChassis" autocapitalize="characters" maxlength="20" value="' + esc(d.chassis) + '">' +
       placeField('xfFrom', 'From', d.from, 'from') + placeField('xfTo', 'To', d.to, 'to') +
       (hasNext ? '<p class="muted" style="font-size:12px">This bike already has a next leg in the list.</p>'
         : '<div class="hubbox"><label class="urgbox" style="margin:0"><input type="checkbox" id="xfContOn" style="width:auto"> Only dropped at an interchange – bike still has to go on</label>' +
@@ -1401,12 +1487,13 @@ window.CK_BUILD = "2026-12-19T05:42:12.578Z";
         if (this.checked && !$('xfCont').value && $('xfTo').value) { $('xfCont').value = $('xfTo').value; $('xfContQ').value = placeName($('xfTo').value); }
       };
     }
+    var xfPlate = !!d.plate; wireIdPick('xfIdt', function (isPlate) { xfPlate = isPlate; });
     $('xfChassis').addEventListener('input', function () { var el = this, c = el.value.toUpperCase().replace(/\s+/g, ''); if (c !== el.value) el.value = c; });
     $('xfSave').onclick = function () {
       var p = { id: d.id, model: $('xfModel').value.trim().toUpperCase(), color: $('xfColor').value.trim().toUpperCase(), chassis: $('xfChassis').value,
         from: $('xfFrom').value, to: $('xfTo').value, driver: $('xfDriver').value, vehicle: $('xfVeh').value, deliveryDate: $('xfDate').value,
         neededBy: $('xfNeed').value || '', urgent: $('xfUrgent').checked, remark: $('xfRemark').value,
-        continueTo: $('xfContOn') && $('xfContOn').checked ? $('xfCont').value : '' };
+        continueTo: $('xfContOn') && $('xfContOn').checked ? $('xfCont').value : '', idType: xfPlate ? 'Plate' : 'Chassis' };
       if ($('xfContOn') && $('xfContOn').checked) {
         if (!p.continueTo) { toast('Choose where the bike still has to go.', true); return; }
         if (p.continueTo === p.to) { toast('Change To to the branch where the bike was left (e.g. TPP).', true); return; }
@@ -1604,7 +1691,7 @@ window.CK_BUILD = "2026-12-19T05:42:12.578Z";
   function viewDelivery(d, extra) {
     openModal('<h3>' + esc(d.model + ' · ' + d.color) + '</h3>' +
       '<div class="detail-grid">' +
-      '<div class="k">Chassis/plate</div><div>' + esc(d.chassis) + '</div>' +
+      '<div class="k">' + (d.plate ? 'No. plate' : 'Chassis') + '</div><div><b class="mono">' + esc(d.chassis) + '</b> <a href="#" data-jrny="' + esc(d.chassis) + '" class="muted" style="font-size:12px">all trips &rsaquo;</a></div>' +
       '<div class="k">Route</div><div>' + esc(d.from) + ' → ' + esc(d.to) + (thenTo(d) ? ' <span class="badge via">then → ' + esc(thenTo(d)) + '</span>' : '') +
         (d.legOf ? '<div class="muted" style="font-size:12px">Next leg of an interchange trip</div>' : '') + '</div>' +
       '<div class="k">Status</div><div><span class="badge ' + esc(d.status) + '">' + esc(d.status) + '</span></div>' +
@@ -2101,6 +2188,10 @@ window.CK_BUILD = "2026-12-19T05:42:12.578Z";
     if (t.classList && t.classList.contains('dsel')) { var did = t.getAttribute('data-id'); if (t.checked) S.dsel[did] = 1; else delete S.dsel[did]; return renderToday(); }
     if (t.classList && t.classList.contains('dselgrp')) { t.getAttribute('data-ids').split(',').forEach(function (x) { if (t.checked) S.dsel[x] = 1; else delete S.dsel[x]; }); return renderToday(); }
     if (t.id === 'recvBtn' || t.closest('#recvBtn')) return receiveForm(toReceive());
+    if (t.id === 'searchBtn') return searchForm();
+    var jr = t.closest('[data-jrny]'); if (jr) { e.preventDefault(); return searchForm(jr.getAttribute('data-jrny')); }
+    var fr = t.closest('[data-found]');
+    if (fr) { var fx = (S._found || []).filter(function (x) { return x.id === fr.getAttribute('data-found'); })[0]; if (fx) { var live = byId(fx.id); return viewDelivery(live || fx, live ? (isOpen(live) ? (live.status === 'Pending' ? pendingActions(live) : todayActions(live)) : '') : ''); } }
     if (t.id === 'bulkBtn') return bulkDeliverForm(Object.keys(S.dsel).map(byId).filter(Boolean));
     var trow = t.closest('tr[data-trow]');
     if (trow && t.closest('td.ck')) return;
@@ -2157,7 +2248,7 @@ window.CK_BUILD = "2026-12-19T05:42:12.578Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '41';
+  var APP_VERSION = '42';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
