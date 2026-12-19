@@ -306,7 +306,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-19T08:46:23.099Z";
+window.CK_BUILD = "2026-12-19T09:17:13.144Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -710,10 +710,14 @@ window.CK_BUILD = "2026-12-19T08:46:23.099Z";
     if (isRole('Branch Manager')) {
       var mb = myBranches(), bc = {};
       mb.forEach(function (b) { bc[b] = list.filter(function (d) { return d.from === b || d.to === b || d.finalTo === b; }).length; });
-      if (S.bmBranch && mb.indexOf(S.bmBranch) < 0) S.bmBranch = '';
-      bmChips = '<div class="chips"><span class="chip ' + (!S.bmBranch ? 'on' : '') + '" data-bmb="">My branches (' + list.length + ')</span>' +
+      // All pending jobs by default; "My branches" or one branch narrows it (edit/cancel stay limited to their branches).
+      var nMine = list.filter(inMyBranches).length;
+      if (S.bmBranch && S.bmBranch !== '_MINE' && mb.indexOf(S.bmBranch) < 0) S.bmBranch = '';
+      bmChips = '<div class="chips"><span class="chip ' + (!S.bmBranch ? 'on' : '') + '" data-bmb="">All branches (' + list.length + ')</span>' +
+        '<span class="chip ' + (S.bmBranch === '_MINE' ? 'on' : '') + '" data-bmb="_MINE">My branches (' + nMine + ')</span>' +
         mb.map(function (b) { return '<span class="chip ' + (S.bmBranch === b ? 'on' : '') + '" data-bmb="' + esc(b) + '">&#x1F3EC; ' + esc(b) + ' (' + bc[b] + ')</span>'; }).join('') + '</div>';
-      if (S.bmBranch) list = list.filter(function (d) { return d.from === S.bmBranch || d.to === S.bmBranch || d.finalTo === S.bmBranch; });
+      if (S.bmBranch === '_MINE') list = list.filter(inMyBranches);
+      else if (S.bmBranch) list = list.filter(function (d) { return d.from === S.bmBranch || d.to === S.bmBranch || d.finalTo === S.bmBranch; });
     }
     // Groups: TBC first, then our branches, then dealers. All dealers share one filter chip (there can be many).
     var isDl = function (x) { return x === 'DEALER' || !!dealerOf(x); };
@@ -1270,6 +1274,7 @@ window.CK_BUILD = "2026-12-19T08:46:23.099Z";
   function todayList() {
     var list = S.deliveries.filter(function (d) { return (d.status === 'Scheduled' || d.status === 'In Transit') && !S.queued[d.id]; });
     if (isRole('Driver')) list = list.filter(function (d) { return !d.driver || d.driver === S.user.email; });
+    if (isRole('Branch Manager')) list = list.filter(inMyBranches);   // Today: their branches only
     return list.sort(function (a, b) { return (Number(a.stop) || 999) - (Number(b.stop) || 999) || placeKey(a.to).localeCompare(placeKey(b.to)); });
   }
   /* Buttons for a Today job, the same in the card and in the details window. */
@@ -2477,7 +2482,7 @@ window.CK_BUILD = "2026-12-19T08:46:23.099Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '56';
+  var APP_VERSION = '57';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
