@@ -301,7 +301,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-19T07:08:02.571Z";
+window.CK_BUILD = "2026-12-19T07:21:17.357Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -563,7 +563,7 @@ window.CK_BUILD = "2026-12-19T07:08:02.571Z";
     S.lastLoad = Date.now();
     var oldRole = S.user && S.user.role;
     S.user = d.user; S.lists = d.lists; S.people = d.people; S.deliveries = d.deliveries; S.notes = d.notes; S.expenses = d.expenses || []; S.today = d.today; S.pushCfg = d.push || null; S.notices = d.notices || { items: [], unread: 0 }; bellBadge();
-    S.overdueDays = d.overdueDays || 3; S.receiveSince = d.receiveSince || '2026-12-19'; S.places = d.places || {};
+    S.overdueDays = d.overdueDays || 3; S.receiveSince = d.receiveSince || '2026-12-19';
     store.set('ck_boot', JSON.stringify({ at: Date.now(), d: d }));
     // Role changed by the admin while this phone was signed in: show the tabs of the new role.
     if (oldRole && oldRole !== S.user.role && $('tabs') && $('tabs').children.length) {
@@ -1302,7 +1302,7 @@ window.CK_BUILD = "2026-12-19T07:08:02.571Z";
       var who = isRole('Driver') ? shortName(S.user.email) : (S.todayDriver !== 'ALL' && S.todayDriver !== '-' ? shortName(S.todayDriver) : (byDriver ? 'all drivers' : ''));
       var shareItems = list.slice().sort(function (a, b) { return (Number(a.stop) || 999) - (Number(b.stop) || 999) || placeKey(a.to).localeCompare(placeKey(b.to)); });
       h += '<div class="row" style="align-items:center;margin:0 0 10px">' + waButton(todayText(shareItems, who), '&#x1F4AC; Share today\'s list', 'small') +
-        '<span class="muted" style="font-size:12px">' + shareItems.length + ' bike' + (shareItems.length > 1 ? 's' : '') + (who ? ' · ' + esc(who) : '') + ', with Maps links</span></div>';
+        '<span class="muted" style="font-size:12px">' + shareItems.length + ' bike' + (shareItems.length > 1 ? 's' : '') + (who ? ' · ' + esc(who) : '') + '</span></div>';
     }
     var waiting = Object.keys(S.queued).map(function (id) { return byId(id); }).filter(Boolean);
     var cards = S.todayView === 'cards';
@@ -1485,12 +1485,12 @@ window.CK_BUILD = "2026-12-19T07:08:02.571Z";
       (pin ? '' : '<span class="muted" style="font-size:11px">' + (x.pinUrl ? 'Waze by address' : 'by address') + '</span>') + '</div>';
   }
   /* ---- Share to WhatsApp: opens WhatsApp with the text filled in; the person picks the chat and taps Send ---- */
+  /** Maps link for a dealer only; our own branches are known to everyone, so no link for them. */
   function mapsLink(place) {
     var x = dealerOf(place), q = '';
-    if (x) {
-      var pin = /^(-?[\d.]+), (-?[\d.]+)$/.exec(x.pin || '');
-      if (pin) q = pin[1] + ',' + pin[2]; else if (x.pinUrl) return x.pinUrl; else q = x.address || '';
-    } else q = (S.places || {})[place] || '';
+    if (!x) return '';
+    var pin = /^(-?[\d.]+), (-?[\d.]+)$/.exec(x.pin || '');
+    if (pin) q = pin[1] + ',' + pin[2]; else if (x.pinUrl) return x.pinUrl; else q = x.address || '';
     return q ? 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q) : '';
   }
   function placeText(place, indent) {
@@ -2356,7 +2356,7 @@ window.CK_BUILD = "2026-12-19T07:08:02.571Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '47';
+  var APP_VERSION = '48';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
