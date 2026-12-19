@@ -310,7 +310,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-19T09:27:32.087Z";
+window.CK_BUILD = "2026-12-19T10:04:42.237Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -1714,8 +1714,10 @@ window.CK_BUILD = "2026-12-19T09:27:32.087Z";
     var dest = {}; items.forEach(function (d) { dest[d.to] = 1; });
     var places = Object.keys(dest), one = places.length === 1 ? places[0] : '';
     var direct = one && one !== 'TBC';
+    var needHub = places.indexOf('TBC') >= 0;   // only bikes with no destination need a branch chosen
     var branchMode = !!myBranch();
     var hubs = hubChoices().filter(function (b) { return b !== one && items.every(function (d) { return d.from !== b; }); });
+    var hubText = direct ? 'Dropping all at an interchange branch instead of ' + esc(one) : 'Dropping all at one interchange branch instead';
     var P = { photo: '', lat: '', lng: '' };
     var listH = '<div class="bulklist">' + items.map(function (d) {
       return '<div><b>' + esc(d.chassis) + '</b> ' + esc(d.model + ' ' + d.color) + ' <span class="muted">' + esc(d.from) + ' → ' + esc(d.to) + '</span>' +
@@ -1724,19 +1726,19 @@ window.CK_BUILD = "2026-12-19T09:27:32.087Z";
     var nb = items.length + (items.length === 1 ? ' bike' : ' bikes');
     openModal('<h3>Deliver ' + nb + ' – one proof</h3>' +
       (direct ? '<p>All to <b>' + esc(one) + '</b>. The same photo and signature are saved for every bike.</p>'
-        : '<p class="muted" style="font-size:13px">' + (one === 'TBC' ? 'These bikes have no destination yet (TBC).' : 'These bikes go to different places (' + esc(places.join(', ')) + ').') +
-          ' Choose the branch where you leave them all; each gets a new job from there.</p>') +
+        : needHub ? '<p class="muted" style="font-size:13px">' + (one === 'TBC' ? 'These bikes have no destination yet (TBC).' : 'Some of these bikes have no destination yet (TBC).') +
+          ' Choose the branch where you leave them all; each gets a new job from there.</p>'
+        : '<p>Each bike is recorded as delivered to its own destination (' + esc(places.join(', ')) + '). The same photo and signature are saved for every bike.</p>') +
       listH +
       (branchMode ? '' : '<div class="hubbox">' +
-      (direct ? '<label class="urgbox" style="margin:0"><input type="checkbox" id="bHubOn" style="width:auto"> Dropping all at an interchange branch instead of ' + esc(one) + '</label>' : '') +
-      '<div id="bHubWrap"' + (direct ? ' class="hidden"' : '') + '><label>Branch where they are left<select id="bHub">' + opts(hubs, '', 'Choose branch') + '</select></label></div></div>') +
+      (!needHub ? '<label class="urgbox" style="margin:0"><input type="checkbox" id="bHubOn" style="width:auto"> ' + hubText + '</label>' : '') +
+      '<div id="bHubWrap"' + (!needHub ? ' class="hidden"' : '') + '><label>Branch where they are left<select id="bHub">' + opts(hubs, '', 'Choose branch') + '</select></label></div></div>') +
       '<label>1. Photo of the bikes at the branch <span class="muted" style="font-weight:400">(optional)</span></label>' +
       '<label class="btn block" style="margin-top:6px">Take photo<input id="bPhoto" type="file" accept="image/*" capture="environment" class="hidden"></label>' +
       '<img id="bPrev" class="photo-preview hidden" alt="Proof photo preview">' +
       (sigLabel('bClear') || '<label>2. Signature of the person receiving them <a href="#" id="bClear" style="float:right">Clear</a></label>') +
       '<canvas id="bSig" class="sig"></canvas>' +
-      '<div id="bGps" class="gps">3. Getting your location…</div>' +
-      '<div id="bGpsNoteWrap" class="hidden"><label>Location not available — reason<input id="bGpsNote" maxlength="200"></label></div>' +
+      '<div id="bGps" class="gps">Getting your location (optional)…</div>' +
       '<div class="foot"><button class="btn" data-close>Back</button><button class="btn ok" id="bGo">Confirm ' + nb + ' delivered</button></div>');
     var pad = signaturePad($('bSig'));
     $('bClear').onclick = function (e) { e.preventDefault(); pad.clear(); };
@@ -1748,19 +1750,18 @@ window.CK_BUILD = "2026-12-19T09:27:32.087Z";
     };
     getLocation(function (pos) {
       if (!$('bGps')) return;
-      if (pos) { P.lat = pos.lat; P.lng = pos.lng; $('bGps').textContent = '3. Location captured (±' + Math.round(pos.acc) + ' m)'; $('bGps').className = 'gps ok'; }
-      else { $('bGps').textContent = '3. Could not get location.'; $('bGps').className = 'gps bad'; $('bGpsNoteWrap').classList.remove('hidden'); }
+      if (pos) { P.lat = pos.lat; P.lng = pos.lng; $('bGps').textContent = 'Location captured (±' + Math.round(pos.acc) + ' m)'; $('bGps').className = 'gps ok'; }
+      else { $('bGps').textContent = 'No location — not needed here.'; $('bGps').className = 'gps'; }
     });
     $('bGo').onclick = function () {
-      var hubOn = !branchMode && (!direct || ($('bHubOn') && $('bHubOn').checked)), hub = hubOn ? $('bHub').value : '';
+      var hubOn = !branchMode && (needHub || ($('bHubOn') && $('bHubOn').checked)), hub = hubOn ? $('bHub').value : '';
       if (hubOn && !hub) { toast('Choose the branch where the bikes are left.', true); return; }
       if (!pad.hasInk()) { toast(branchMode ? 'Get the driver to sign.' : 'Get the person receiving them to sign.', true); return; }
-      var note = $('bGpsNote') ? $('bGpsNote').value.trim() : '';
-      if (P.lat === '' && !note) { toast('Location missing — write the reason.', true); return; }
+      var note = '';
       var ids = items.map(function (d) { return d.id; });
       var item = {
         id: 'bulk' + Date.now(), ids: ids, action: 'deliverMany', savedAt: Date.now(),
-        label: nb + ' to ' + (hub || one),
+        label: nb + ' to ' + (hub || places.join(', ')),
         payload: { ids: ids, photo: P.photo, signature: pad.toDataURL(), lat: P.lat, lng: P.lng, gpsNote: note, signedAt: Date.now(), dropAt: hub }
       };
       // Save on the phone first, so nothing is lost if the signal drops, then upload.
@@ -2486,7 +2487,7 @@ window.CK_BUILD = "2026-12-19T09:27:32.087Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '58';
+  var APP_VERSION = '59';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
