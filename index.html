@@ -272,7 +272,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-19T01:52:15.492Z";
+window.CK_BUILD = "2026-12-19T02:43:58.428Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -533,7 +533,7 @@ window.CK_BUILD = "2026-12-19T01:52:15.492Z";
   function applyBoot(d) {
     S.lastLoad = Date.now();
     var oldRole = S.user && S.user.role;
-    S.user = d.user; S.lists = d.lists; S.people = d.people; S.deliveries = d.deliveries; S.notes = d.notes; S.expenses = d.expenses || []; S.today = d.today;
+    S.user = d.user; S.lists = d.lists; S.people = d.people; S.deliveries = d.deliveries; S.notes = d.notes; S.expenses = d.expenses || []; S.today = d.today; S.pushCfg = d.push || null;
     store.set('ck_boot', JSON.stringify({ at: Date.now(), d: d }));
     // Role changed by the admin while this phone was signed in: show the tabs of the new role.
     if (oldRole && oldRole !== S.user.role && $('tabs') && $('tabs').children.length) {
@@ -558,7 +558,13 @@ window.CK_BUILD = "2026-12-19T01:52:15.492Z";
     buildTabs();
     go(keepTab && S.tab ? S.tab : tabsFor()[0].id);
     setTimeout(prefetchStats, 2500);
+    pushBanner();
+    setTimeout(refreshPushToken, 6000);
   }
+  // Opened by tapping a notification: show that job once the fresh data is in.
+  S.jobToOpen = (/[?&]job=([^&#]+)/.exec(location.search) || [])[1] || '';
+  if (S.jobToOpen && window.history && history.replaceState) history.replaceState(null, '', location.pathname);
+  function maybeOpenJob() { if (S.jobToOpen && S.user) { var j = S.jobToOpen; S.jobToOpen = ''; openJobFromUrl('?job=' + j); } }
   /** Redraw the current list with new data without jumping to the top or losing ticked boxes. */
   function rerender(afterChange) {
     if (!S.tab || !$('modal').classList.contains('hidden')) return;
@@ -1803,7 +1809,7 @@ window.CK_BUILD = "2026-12-19T01:52:15.492Z";
       'It goes to all admins, or to the emails in the sheet\'s Settings tab, row "Daily summary to". Set row "Daily summary" to No to stop it.</p>' +
       '<button class="btn block" id="sumBtn">Email me today\'s summary now</button>';
     if (isRole('Admin')) h += '<h2>Users</h2><div id="uList" class="muted">Loading…</div><button class="btn block" id="uAdd">+ Add user</button>';
-    h += installCard();
+    h += installCard() + pushCard();
     h += '<h2>My account</h2><div class="card"><div class="main"><div class="title">' + esc(S.user.name) + '</div><div class="sub">' + esc(S.user.email) + ' · ' + esc(S.user.role) + ' · ' + esc(S.user.branch) + '</div></div></div>' +
       '<button class="btn block" id="myPin">Change my PIN</button><button class="btn block danger" id="logoutBtn">Sign out</button>' +
       '<p class="muted" style="text-align:center;font-size:12px;margin-top:14px">' + esc(versionText()) + '</p>';
@@ -2052,7 +2058,7 @@ window.CK_BUILD = "2026-12-19T01:52:15.492Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '35';
+  var APP_VERSION = '36';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
@@ -2140,6 +2146,110 @@ window.CK_BUILD = "2026-12-19T01:52:15.492Z";
     else if (t.id === 'instX') { store.set('ck_inst_hide', '1'); installBanner(); toast('You can still install it from More.'); }
   });
 
+  /* ---------------- Notifications ---------------- */
+  var FB_VER = '10.14.1';
+  function pushSupported() { return !!(window.CK_BUILD && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window); }
+  function pushIsOn() { return pushSupported() && Notification.permission === 'granted' && !!store.get('ck_push_token'); }
+  function loadScript(src) {
+    return new Promise(function (ok, fail) { var s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = function () { fail(new Error('No signal: could not load ' + src.split('/').pop())); }; document.head.appendChild(s); });
+  }
+  function fcmToken() {
+    var cfg = S.pushCfg;
+    var base = 'https://www.gstatic.com/firebasejs/' + FB_VER + '/';
+    return (window.firebase && window.firebase.messaging ? Promise.resolve() :
+      loadScript(base + 'firebase-app-compat.js').then(function () { return loadScript(base + 'firebase-messaging-compat.js'); }))
+      .then(function () {
+        if (!firebase.apps.length) firebase.initializeApp({ apiKey: cfg.apiKey, authDomain: cfg.authDomain, projectId: cfg.projectId, messagingSenderId: cfg.messagingSenderId, appId: cfg.appId });
+        return navigator.serviceWorker.register('sw.js').then(function () { return navigator.serviceWorker.ready; });
+      })
+      .then(function (reg) { return firebase.messaging().getToken({ vapidKey: cfg.vapidKey, serviceWorkerRegistration: reg }); });
+  }
+  function deviceName() {
+    var u = navigator.userAgent;
+    return (/iPhone|iPad/.test(u) ? 'iPhone' : /Android/.test(u) ? 'Android' : 'Computer') + (isStandalone() ? ' app' : ' browser');
+  }
+  function turnOnPush() {
+    if (!S.pushCfg) return toast('Notifications are not set up yet.', true);
+    // Must be asked straight from the tap (iPhone requires it).
+    Notification.requestPermission().then(function (perm) {
+      if (perm !== 'granted') { toast(perm === 'denied' ? 'Notifications are blocked. Allow them in the phone settings.' : 'Not turned on.', true); if (S.tab === 'more') renderMore(); return; }
+      toast('Turning on…');
+      return fcmToken().then(function (tok) {
+        if (!tok) throw new Error('This phone did not give a notification code.');
+        return call('savePushToken', { token: tok, device: deviceName() }).then(function () {
+          store.set('ck_push_token', tok); pushBanner();
+          toast('Notifications on for this phone.');
+          if (S.tab === 'more') renderMore();
+        });
+      });
+    }).catch(function (e) { toast('Could not turn on: ' + ((e && e.message) || e), true); });
+  }
+  function turnOffPush() {
+    var tok = store.get('ck_push_token');
+    store.set('ck_push_token', '');
+    (tok ? call('removePushToken', { token: tok }) : Promise.resolve()).then(function () {
+      toast('Notifications off for this phone.'); if (S.tab === 'more') renderMore();
+    }, function () { if (S.tab === 'more') renderMore(); });
+  }
+  // The code a phone gets can change; keep the saved one current.
+  function refreshPushToken() {
+    if (!pushIsOn() || !S.pushCfg || !S.token) return;
+    fcmToken().then(function (tok) {
+      if (tok && tok !== store.get('ck_push_token')) {
+        var old = store.get('ck_push_token');
+        return call('savePushToken', { token: tok, device: deviceName() }).then(function () {
+          store.set('ck_push_token', tok);
+          if (old) call('removePushToken', { token: old }).catch(function () {});
+        });
+      }
+    }).catch(function () { /* try next time */ });
+  }
+  function pushCard() {
+    if (!S.pushCfg) return '';
+    var h = '<h2>Notifications</h2>';
+    var why = isRole('Salesman') ? 'Get a message on this phone the moment your bikes are delivered.' : 'Get a message on this phone when bikes you requested are delivered.';
+    if (!window.CK_BUILD) return h + '<p class="muted" style="font-size:13px">Open the fast app to turn on notifications.</p>';
+    if (!pushSupported()) {
+      return h + '<p style="font-size:13px">' + (isIOS() && !isStandalone()
+        ? 'On iPhone, first put CK Logistic on your home screen (see <b>Install on this phone</b> above), then open it from the icon and turn notifications on there.'
+        : 'This browser cannot show notifications. Use Chrome on Android, or the installed app on iPhone (iOS 16.4 or newer).') + '</p>';
+    }
+    if (Notification.permission === 'denied') return h + '<p style="font-size:13px">Notifications are <b>blocked</b> for this app. Allow them in the phone\'s settings (Settings → Notifications → CK Logistic, or Chrome → Site settings), then come back here.</p>';
+    if (pushIsOn()) return h + '<div class="card"><div class="main"><div class="title">&#x1F514; On for this phone</div><div class="sub">' + esc(why) + '</div></div></div>' +
+      '<button class="btn block" id="pushTest">Send me a test notification</button><button class="btn block" id="pushOff">Turn off on this phone</button>';
+    return h + '<p class="muted" style="font-size:13px">' + esc(why) + '</p><button class="btn block primary" id="pushOn">&#x1F514; Turn on notifications</button>';
+  }
+  // Reminder for salesmen until they turn it on (or close it).
+  function pushBanner() {
+    var old = $('pushbar'); if (old) old.remove();
+    if (!S.user || !S.pushCfg || !isRole('Salesman') || pushIsOn() || store.get('ck_push_hide')) return;
+    if (!pushSupported() || Notification.permission === 'denied') return;
+    var b = document.createElement('div');
+    b.className = 'qbar'; b.id = 'pushbar';
+    b.innerHTML = '<span>&#x1F514; Get notified when your bikes are delivered.</span><button class="btn small" id="pushOn">Turn on</button>' +
+      '<button class="icon-btn" id="pushX" aria-label="Close" style="font-size:18px">&#x2715;</button>';
+    document.body.insertBefore(b, document.body.firstChild);
+  }
+  document.addEventListener('click', function (e) {
+    var t = e.target;
+    if (t.id === 'pushOn') turnOnPush();
+    else if (t.id === 'pushOff') turnOffPush();
+    else if (t.id === 'pushX') { store.set('ck_push_hide', '1'); pushBanner(); toast('You can turn it on later in More.'); }
+    else if (t.id === 'pushTest') call('testPush', {}).then(function (r) { toast('Sent. It should appear in a few seconds.'); }, function (err) { toast((err && err.message) || 'Could not send.', true); });
+  });
+  // Tapping a notification: open that job.
+  function openJobFromUrl(u) {
+    var m = /[?&]job=([^&#]+)/.exec(u || location.search); if (!m) return false;
+    var id = decodeURIComponent(m[1]);
+    var d = byId(id);
+    if (!d) { toast('That job is no longer in the recent list — see History.'); return true; }
+    viewDelivery(d, d.status === 'Pending' ? pendingActions(d) : todayActions(d));
+    return true;
+  }
+  if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', function (e) {
+    if (e.data && e.data.type === 'openJob' && S.user) { load(true, true).catch(function () {}).then(function () { openJobFromUrl(e.data.url); }); }
+  });
+
   /* ---------------- Start ---------------- */
   S.token = store.get('ck_token'); S.pendingView = store.get('ck_pv') || 'table'; S.todayView = store.get('ck_tv') || 'list'; S.todayDriver = 'ALL'; S.dsel = {};
   oldLinkBanner();
@@ -2153,11 +2263,12 @@ window.CK_BUILD = "2026-12-19T01:52:15.492Z";
       // Open instantly with the data from last time, then refresh quietly.
       applyBoot(c); showApp(false);
       refreshQueue();
-      return load(true, true).catch(function (e) {
+      return load(true, true).then(maybeOpenJob, function (e) {
         if (S.token) toast('No connection — showing the last saved data.', true);
+        maybeOpenJob();
       });
     }
-    return load().catch(function () {
+    return load().then(maybeOpenJob, function () {
       if (!S.token) return; // signed out (session ended): login screen already shown
       showLogin();
       $('loginErr').textContent = 'No connection right now. Deliveries saved on this phone are safe and will upload when signal returns.';
