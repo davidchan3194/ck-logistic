@@ -257,6 +257,7 @@
   .sgrp { border: 1px solid #eee; border-radius: 10px; padding: 8px 10px; margin: 8px 0; }
   .sgrp .sh { margin-bottom: 4px; }
   .srow { padding: 6px 0; border-top: 1px solid #f2f2f2; cursor: pointer; }
+  .undolist { margin: 6px 0 10px; padding-left: 18px; font-size: 13px; line-height: 1.5; }
 </style>
 
 </head>
@@ -298,7 +299,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-19T06:02:47.580Z";
+window.CK_BUILD = "2026-12-19T06:31:14.699Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -911,6 +912,31 @@ window.CK_BUILD = "2026-12-19T06:02:47.580Z";
     if (keys.length > 30) h += '<p class="muted">' + (keys.length - 30) + ' more – type more of the number.</p>';
     if (loading && items.length) h += '<p class="muted" style="font-size:12px">Looking in older records…</p>';
     $('sRes').innerHTML = h;
+  }
+  /* ---- Admin: undo a delivery tapped by mistake (today or yesterday, not yet confirmed received) ---- */
+  function mayUndo(d) { return isRole('Admin') && d.status === 'Delivered' && !d.receivedAt && (d.deliveryDate || '') >= shiftDate(S.today, -1); }
+  function undoForm(d) {
+    var legs = S.deliveries.filter(function (x) { return x.legOf === d.id && x.status !== 'Cancelled'; });
+    openModal('<h3>&#x21A9; Undo delivered</h3><p><b class="mono">' + esc(d.chassis) + '</b> ' + esc(d.model + ' ' + d.color) + ' · ' + esc(d.from) + ' → ' + esc(d.to) +
+      '<br><span class="muted">delivered ' + esc(d.deliveredAt || d.deliveryDate) + (d.driver ? ' by ' + esc(personName(d.driver)) : '') + '</span></p>' +
+      '<ul class="undolist"><li>It goes back to <b>In Transit</b>, on ' + esc(d.driver ? shortName(d.driver) + '\'s' : 'the driver\'s') + ' Today list.</li>' +
+      (legs.length ? '<li>The next leg (' + esc(legs[0].from) + ' → ' + esc(legs[0].to) + ') is removed.</li>' : '') +
+      '<li>' + esc(personName(d.salesman)) + ' and the driver are told it is not delivered.</li>' +
+      '<li>The proof photo stays saved in Drive (link in Audit_Log).</li></ul>' +
+      '<label>Reason<textarea id="uReason" maxlength="300" placeholder="e.g. Driver tapped the wrong bike"></textarea></label>' +
+      '<div class="foot"><button class="btn" data-close>Back</button><button class="btn danger" id="uGo">Undo delivered</button></div>');
+    $('uGo').onclick = function () {
+      var r = $('uReason').value.trim();
+      if (!r) { toast('Give a reason.', true); $('uReason').focus(); return; }
+      $('uGo').disabled = true;
+      call('undoDelivered', { id: d.id, reason: r }).then(function (res) {
+        var live = byId(d.id) || d;
+        live.status = 'In Transit'; live.deliveryDate = ''; live.deliveredAt = ''; live.hasPhoto = false; live.hasSig = false; live.location = '';
+        live.to = res.to; live.finalTo = res.finalTo;
+        (res.nextCancelled || []).forEach(function (id) { var x = byId(id); if (x) x.status = 'Cancelled'; });
+        H.items = null; closeModal(); toast('Undone – back on the Today list'); afterWrite();
+      }, function () { if ($('uGo')) $('uGo').disabled = false; });
+    };
   }
   function receivedLine(d) {
     if (d.receivedAt) return '<div class="k">Received</div><div>' + (d.receivedProblem ? '<span class="badge urgent">&#x26A0; problem</span> ' + esc(d.receivedNote) + '<br>' : '<span class="badge Delivered">&#x2713; OK</span> ') +
@@ -1714,7 +1740,8 @@ window.CK_BUILD = "2026-12-19T06:02:47.580Z";
       (d.hasSig ? '<img id="vSig" class="proof" alt="Signature">' : '') +
       (!d.hasPhoto && !d.hasSig && d.status === 'Delivered' ? '<p class="muted">No proof saved for this delivery.</p>' : '') +
       '<div class="foot"><button class="btn" data-close>Close</button>' + (extra || '') +
-      (awaitingReceipt(d) && mayReceive(d) ? '<button class="btn primary" data-act="recv" data-id="' + esc(d.id) + '">Confirm received</button>' : '') + '</div>');
+      (awaitingReceipt(d) && mayReceive(d) ? '<button class="btn primary" data-act="recv" data-id="' + esc(d.id) + '">Confirm received</button>' : '') +
+      (mayUndo(d) ? '<button class="btn danger" data-act="undo" data-id="' + esc(d.id) + '">&#x21A9; Undo delivered</button>' : '') + '</div>');
     if (d.hasPhoto) call('getImage', { id: d.id, kind: 'photo' }, true).then(function (r) { if ($('vPhoto')) $('vPhoto').src = r.dataUrl; });
     if (d.hasSig) call('getImage', { id: d.id, kind: 'signature' }, true).then(function (r) { if ($('vSig')) $('vSig').src = r.dataUrl; });
   }
@@ -2212,7 +2239,8 @@ window.CK_BUILD = "2026-12-19T06:02:47.580Z";
     var act = t.closest('[data-act]');
     if (act) {
       var id = act.getAttribute('data-id'), a = act.getAttribute('data-act');
-      var d = a === 'viewh' || a === 'fixh' ? (H.items || []).filter(function (x) { return x.id === id; })[0] : byId(id);
+      var fromH = function () { return (H.items || []).filter(function (x) { return x.id === id; })[0]; };
+      var d = a === 'viewh' || a === 'fixh' ? fromH() : (byId(id) || (a === 'undo' ? fromH() || (S._found || []).filter(function (x) { return x.id === id; })[0] : null));
       if (!d) return;
       if (a === 'edit') return deliveryForm(d);
       if (a === 'fix' || a === 'fixh') return fixForm(d);
@@ -2223,6 +2251,7 @@ window.CK_BUILD = "2026-12-19T06:02:47.580Z";
       if (a === 'driver') return driverForm(d);
       if (a === 'view' || a === 'viewh') return viewDelivery(d);
       if (a === 'recv') return receiveForm([d]);
+      if (a === 'undo') return undoForm(d);
       if (a === 'unschedule') {
         if (!window.confirm('Move ' + d.chassis + ' back to Pending?')) return;
         return call('unschedule', { ids: [id] }).then(function () { toast('Moved back to Pending'); afterWrite(); });
@@ -2253,7 +2282,7 @@ window.CK_BUILD = "2026-12-19T06:02:47.580Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '43';
+  var APP_VERSION = '44';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
