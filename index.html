@@ -272,7 +272,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-19T02:43:58.428Z";
+window.CK_BUILD = "2026-12-19T02:52:53.512Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -2058,7 +2058,7 @@ window.CK_BUILD = "2026-12-19T02:43:58.428Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '36';
+  var APP_VERSION = '37';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
@@ -2182,7 +2182,24 @@ window.CK_BUILD = "2026-12-19T02:43:58.428Z";
           if (S.tab === 'more') renderMore();
         });
       });
-    }).catch(function (e) { toast('Could not turn on: ' + ((e && e.message) || e), true); });
+    }).catch(function (e) {
+      var m = (e && e.message) || String(e);
+      if (/push service|AbortError|messaging\/token-subscribe-failed|failed-service-worker/i.test(m) || (e && e.name === 'AbortError')) return pushHelp(m);
+      toast('Could not turn on: ' + m, true);
+    });
+  }
+  // The phone could not reach Google's notification service: show what usually fixes it.
+  function pushHelp(m) {
+    var android = /Android/.test(navigator.userAgent), chrome = /Chrome\//.test(navigator.userAgent) && !/EdgA|SamsungBrowser|MiuiBrowser|XiaoMi|OPR|HeyTap|VivoBrowser|HuaweiBrowser/i.test(navigator.userAgent);
+    openModal('<h3>This phone could not turn on notifications</h3>' +
+      '<p class="muted" style="font-size:12px">' + esc(m) + '</p>' +
+      '<p style="font-size:13px">The phone could not reach Google\'s notification service. Try these, then tap Turn on again:</p><ol style="font-size:13px;padding-left:18px">' +
+      (android && !chrome ? '<li><b>Use Chrome.</b> This app was opened in another browser. Open <b>' + esc(FAST_LINK) + '</b> in <b>Chrome</b>, install it from there, and use that icon.</li>' : '') +
+      (android ? '<li><b>Google Play services</b> must be on and updated: Play Store → search "Google Play services" → Update. In Settings → Apps → Google Play services → Battery saver, choose <b>No restrictions</b>.</li>' : '') +
+      '<li><b>Private DNS / ad-blocker:</b> if one is on (Settings → Connection & sharing → Private DNS, or an ad-block app/VPN), turn it off and try again.</li>' +
+      '<li>Try once on <b>mobile data</b> instead of Wi-Fi (some office Wi-Fi blocks it).</li>' +
+      (android ? '<li>Update <b>Chrome</b> in the Play Store, then restart the phone.</li>' : '') +
+      '</ol><div class="foot"><button class="btn" data-close>OK</button></div>');
   }
   function turnOffPush() {
     var tok = store.get('ck_push_token');
