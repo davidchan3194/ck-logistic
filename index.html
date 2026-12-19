@@ -284,7 +284,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-19T03:20:37.039Z";
+window.CK_BUILD = "2026-12-19T03:30:35.800Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -2070,7 +2070,7 @@ window.CK_BUILD = "2026-12-19T03:20:37.039Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '39';
+  var APP_VERSION = '40';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
@@ -2238,7 +2238,7 @@ window.CK_BUILD = "2026-12-19T03:20:37.039Z";
     var h = '<h2>Notifications</h2>';
     var why = isRole('Salesman') ? 'Get a message on this phone the moment your bikes are delivered.'
       : isRole('Driver') ? 'Get a message on this phone when bikes are added to your Today list.'
-      : 'Get a message on this phone when bikes you requested are delivered, or bikes are given to you to drive.';
+      : 'Get a message on this phone when a new urgent request comes in, and when bikes you requested are delivered.';
     if (!window.CK_BUILD) return h + '<p class="muted" style="font-size:13px">Open the fast app to turn on notifications.</p>';
     if (!pushSupported()) {
       return h + '<p style="font-size:13px">' + (isIOS() && !isStandalone()
@@ -2307,7 +2307,7 @@ window.CK_BUILD = "2026-12-19T03:20:37.039Z";
   function showNotices() {
     var list = (S.notices && S.notices.items) || [];
     var h = '<h3>Notifications</h3>';
-    if (!list.length) h += '<div class="empty">No notifications yet.<br><span class="muted" style="font-size:13px">' + (isRole('Driver') ? 'You get one here when bikes are added to your Today list.' : 'You get one here when bikes you requested are delivered.') + '</span></div>';
+    if (!list.length) h += '<div class="empty">No notifications yet.<br><span class="muted" style="font-size:13px">' + (isRole('Driver') ? 'You get one here when bikes are added to your Today list.' : isMgr() ? 'You get one here for new urgent requests, and when bikes you requested are delivered.' : 'You get one here when bikes you requested are delivered.') + '</span></div>';
     else h += '<div class="nlist">' + list.map(function (n) {
       return '<button class="nitem' + (n.read ? '' : ' unread') + '" data-njob="' + esc(n.job) + '"' + (n.tab ? ' data-ntab="' + esc(n.tab) + '"' : '') + '><div class="nt">' + esc(n.title) + '</div>' +
         '<div class="nb">' + esc(n.body) + '</div><div class="nw">' + esc(niceTime(n.time)) + '</div></button>';
