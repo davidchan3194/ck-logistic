@@ -306,7 +306,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-19T08:22:35.689Z";
+window.CK_BUILD = "2026-12-19T08:31:41.593Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -902,7 +902,7 @@ window.CK_BUILD = "2026-12-19T08:22:35.689Z";
   /* ---- Search a chassis or plate from any tab: open and recent jobs on the phone, older ones from History ---- */
   function searchForm(q) {
     openModal('<h3>&#x1F50D; Find a bike</h3><input id="sQ" autocapitalize="characters" autocomplete="off" placeholder="Chassis or plate, e.g. 1552 or WXY1234" value="' + esc(q || '') + '">' +
-      '<div id="sRes" class="sres"><p class="muted">Type at least 3 letters or numbers. Matches anywhere in the chassis or plate.</p></div>' +
+      '<div id="sRes" class="sres"><p class="muted">Type at least 3 letters or numbers. Matches anywhere in the chassis or plate.' + (isRole('Driver') ? ' Shows only your own jobs.' : '') + '</p></div>' +
       '<div class="foot"><button class="btn" data-close>Close</button></div>');
     var timer = null, seq = 0;
     var run = function () {
@@ -910,7 +910,9 @@ window.CK_BUILD = "2026-12-19T08:22:35.689Z";
       if (raw !== $('sQ').value) $('sQ').value = raw;
       if (k.length < 3 && raw.length < 3) { $('sRes').innerHTML = '<p class="muted">Type at least 3 letters or numbers.</p>'; return; }
       var hit = function (x) { var c = chKey(x.chassis); return c.indexOf(k) >= 0 || String(x.chassis).toUpperCase().indexOf(raw) >= 0; };
-      var local = S.deliveries.filter(function (x) { return !x.saving && hit(x); });
+      // A driver finds only their own jobs (given to them or delivered by them); the server history is limited the same way.
+      var mine = function (x) { return !isRole('Driver') || x.driver === S.user.email; };
+      var local = S.deliveries.filter(function (x) { return !x.saving && mine(x) && hit(x); });
       drawSearch(local, true);
       var my = ++seq;
       call('history', { from: '2000-01-01', to: S.today, q: k || raw }, true).then(function (r) {
@@ -2436,7 +2438,7 @@ window.CK_BUILD = "2026-12-19T08:22:35.689Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '53';
+  var APP_VERSION = '54';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
