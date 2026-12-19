@@ -205,6 +205,17 @@
   .bulklist { max-height: 160px; overflow: auto; font-size: 12.5px; border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; margin: 6px 0 8px; background: #fafbfc; }
   .bulklist div { padding: 2px 0; }
   .tgrp input.dselgrp { width: 18px; height: 18px; margin: 0; }
+  .icon-btn.bell { position: relative; font-size: 19px; }
+  .belln { position: absolute; top: -3px; right: -4px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px;
+    background: #fff; color: var(--brand); font: 700 11px/18px -apple-system, "Segoe UI", Roboto, Arial, sans-serif; text-align: center; }
+  .nlist { margin: 0 -4px; }
+  .nitem { display: block; width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--line); padding: 10px 6px; font: inherit; color: inherit; cursor: pointer; }
+  .nitem:last-child { border-bottom: 0; }
+  .nitem .nt { font-weight: 600; font-size: 14px; }
+  .nitem .nb { font-size: 13px; color: var(--muted); margin-top: 2px; }
+  .nitem .nw { font-size: 11px; color: var(--muted); margin-top: 3px; }
+  .nitem.unread { background: #fff6f7; }
+  .nitem.unread .nt::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 4px; background: var(--brand); margin-right: 6px; vertical-align: 1px; }
   /* Today overview */
   .tiles.t3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
   .tiles.t3 .tile { padding: 8px 10px; min-width: 0; }
@@ -240,6 +251,7 @@
   <header id="topbar" class="hidden">
     <div class="brand">CK Logistic</div>
     <div class="who" id="who"></div>
+    <button class="icon-btn bell" id="bellBtn" title="Notifications" aria-label="Notifications">&#x1F514;<span id="bellN" class="belln hidden"></span></button>
     <button class="icon-btn" id="refreshBtn" title="Refresh" aria-label="Refresh">&#x21bb;</button>
   </header>
 
@@ -272,7 +284,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-19T02:52:53.512Z";
+window.CK_BUILD = "2026-12-19T03:14:41.324Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -358,7 +370,7 @@ window.CK_BUILD = "2026-12-19T02:52:53.512Z";
   function isRole() { for (var i = 0; i < arguments.length; i++) if (S.user && S.user.role === arguments[i]) return true; return false; }
 
   /* ---------------- Server calls ---------------- */
-  var READS = ['bootstrap', 'history', 'stats', 'getImage', 'listUsers'];
+  var READS = ['bootstrap', 'history', 'stats', 'getImage', 'listUsers', 'markNoticesRead', 'testPush'];
   S.writeSeq = 0;
   S.inflight = 0; S.lastWriteDone = 0;
   function call(action, payload, quiet) {
@@ -533,7 +545,7 @@ window.CK_BUILD = "2026-12-19T02:52:53.512Z";
   function applyBoot(d) {
     S.lastLoad = Date.now();
     var oldRole = S.user && S.user.role;
-    S.user = d.user; S.lists = d.lists; S.people = d.people; S.deliveries = d.deliveries; S.notes = d.notes; S.expenses = d.expenses || []; S.today = d.today; S.pushCfg = d.push || null;
+    S.user = d.user; S.lists = d.lists; S.people = d.people; S.deliveries = d.deliveries; S.notes = d.notes; S.expenses = d.expenses || []; S.today = d.today; S.pushCfg = d.push || null; S.notices = d.notices || { items: [], unread: 0 }; bellBadge();
     store.set('ck_boot', JSON.stringify({ at: Date.now(), d: d }));
     // Role changed by the admin while this phone was signed in: show the tabs of the new role.
     if (oldRole && oldRole !== S.user.role && $('tabs') && $('tabs').children.length) {
@@ -2058,7 +2070,7 @@ window.CK_BUILD = "2026-12-19T02:52:53.512Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '37';
+  var APP_VERSION = '38';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
@@ -2264,7 +2276,52 @@ window.CK_BUILD = "2026-12-19T02:52:53.512Z";
     return true;
   }
   if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', function (e) {
+    // A notification arrived while the app is open: refresh so the bell and lists are current.
+    if (e.data && e.data.type === 'pushed' && S.user && S.inflight === 0) { load(true, true).catch(function () {}); return; }
     if (e.data && e.data.type === 'openJob' && S.user) { load(true, true).catch(function () {}).then(function () { openJobFromUrl(e.data.url); }); }
+  });
+
+  /* ---------------- Notification list (bell) ---------------- */
+  function bellBadge() {
+    var n = (S.notices && S.notices.unread) || 0, el = $('bellN');
+    if (!el) return;
+    el.textContent = n > 99 ? '99+' : String(n);
+    el.classList.toggle('hidden', !n);
+  }
+  function niceTime(t) {
+    if (!t) return '';
+    var day = t.slice(0, 10), hm = t.slice(11, 16);
+    if (day === S.today) return 'Today ' + hm;
+    var y = new Date(new Date(S.today + 'T00:00:00').getTime() - 864e5);
+    var yd = y.getFullYear() + '-' + ('0' + (y.getMonth() + 1)).slice(-2) + '-' + ('0' + y.getDate()).slice(-2);
+    if (day === yd) return 'Yesterday ' + hm;
+    return day.slice(8, 10) + '/' + day.slice(5, 7) + ' ' + hm;
+  }
+  function showNotices() {
+    var list = (S.notices && S.notices.items) || [];
+    var h = '<h3>Notifications</h3>';
+    if (!list.length) h += '<div class="empty">No notifications yet.<br><span class="muted" style="font-size:13px">You get one here when bikes you requested are delivered.</span></div>';
+    else h += '<div class="nlist">' + list.map(function (n) {
+      return '<button class="nitem' + (n.read ? '' : ' unread') + '" data-njob="' + esc(n.job) + '"><div class="nt">' + esc(n.title) + '</div>' +
+        '<div class="nb">' + esc(n.body) + '</div><div class="nw">' + esc(niceTime(n.time)) + '</div></button>';
+    }).join('') + '</div><p class="muted" style="font-size:12px;text-align:center;margin:8px 0 0">Last ' + list.length + ' notification' + (list.length === 1 ? '' : 's') + ' of the past 60 days</p>';
+    if (pushSupported() && S.pushCfg && !pushIsOn() && Notification.permission !== 'denied') h += '<button class="btn block" id="pushOn" style="margin-top:10px">&#x1F514; Also get them on this phone</button>';
+    h += '<div class="foot"><button class="btn" data-close>Close</button></div>';
+    openModal(h);
+    // Seen: clear the count now, tell the server quietly.
+    if (S.notices && S.notices.unread) {
+      S.notices.unread = 0; bellBadge();
+      call('markNoticesRead', {}, true).then(function () {
+        list.forEach(function (n) { n.read = true; });
+        try { var c = JSON.parse(store.get('ck_boot') || 'null'); if (c && c.d) { c.d.notices = S.notices; store.set('ck_boot', JSON.stringify(c)); } } catch (x) { /* ignore */ }
+      }).catch(function () { /* marked next time */ });
+    }
+  }
+  document.addEventListener('click', function (e) {
+    var t = e.target;
+    if (t.closest && t.closest('#bellBtn')) return showNotices();
+    var ni = t.closest && t.closest('[data-njob]');
+    if (ni) { var j = ni.getAttribute('data-njob'); closeModal(); if (j) openJobFromUrl('?job=' + encodeURIComponent(j)); }
   });
 
   /* ---------------- Start ---------------- */
