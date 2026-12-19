@@ -259,6 +259,7 @@
   .srow { padding: 6px 0; border-top: 1px solid #f2f2f2; cursor: pointer; }
   .undolist { margin: 6px 0 10px; padding-left: 18px; font-size: 13px; line-height: 1.5; }
   .undolist .warnli { color: #b45309; }
+  a.btn.wa { background: #25d366; border-color: #25d366; color: #fff; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; }
 </style>
 
 </head>
@@ -300,7 +301,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-19T06:48:45.656Z";
+window.CK_BUILD = "2026-12-19T07:08:02.571Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -562,7 +563,7 @@ window.CK_BUILD = "2026-12-19T06:48:45.656Z";
     S.lastLoad = Date.now();
     var oldRole = S.user && S.user.role;
     S.user = d.user; S.lists = d.lists; S.people = d.people; S.deliveries = d.deliveries; S.notes = d.notes; S.expenses = d.expenses || []; S.today = d.today; S.pushCfg = d.push || null; S.notices = d.notices || { items: [], unread: 0 }; bellBadge();
-    S.overdueDays = d.overdueDays || 3; S.receiveSince = d.receiveSince || '2026-12-19';
+    S.overdueDays = d.overdueDays || 3; S.receiveSince = d.receiveSince || '2026-12-19'; S.places = d.places || {};
     store.set('ck_boot', JSON.stringify({ at: Date.now(), d: d }));
     // Role changed by the admin while this phone was signed in: show the tabs of the new role.
     if (oldRole && oldRole !== S.user.role && $('tabs') && $('tabs').children.length) {
@@ -1297,6 +1298,12 @@ window.CK_BUILD = "2026-12-19T06:48:45.656Z";
       h += '<div class="row" style="align-items:center;margin:4px 0 10px"><button class="btn" id="expBtn" style="flex:0 0 auto">+ Add expense</button>' +
         '<span class="muted" style="font-size:13px">' + (myToday.length ? 'Today: ' + myToday.length + ' expense' + (myToday.length > 1 ? 's' : '') + ', RM ' + sum.toFixed(2) : 'Fuel, toll, parking…') + '</span></div>';
     }
+    if (list.length) {
+      var who = isRole('Driver') ? shortName(S.user.email) : (S.todayDriver !== 'ALL' && S.todayDriver !== '-' ? shortName(S.todayDriver) : (byDriver ? 'all drivers' : ''));
+      var shareItems = list.slice().sort(function (a, b) { return (Number(a.stop) || 999) - (Number(b.stop) || 999) || placeKey(a.to).localeCompare(placeKey(b.to)); });
+      h += '<div class="row" style="align-items:center;margin:0 0 10px">' + waButton(todayText(shareItems, who), '&#x1F4AC; Share today\'s list', 'small') +
+        '<span class="muted" style="font-size:12px">' + shareItems.length + ' bike' + (shareItems.length > 1 ? 's' : '') + (who ? ' · ' + esc(who) : '') + ', with Maps links</span></div>';
+    }
     var waiting = Object.keys(S.queued).map(function (id) { return byId(id); }).filter(Boolean);
     var cards = S.todayView === 'cards';
     if (list.length || doneToday.length) h += '<div class="chips"><span class="chip ' + (!cards ? 'on' : '') + '" data-tv="list">&#x2630; Overview</span>' +
@@ -1476,6 +1483,54 @@ window.CK_BUILD = "2026-12-19T06:48:45.656Z";
     return '<div class="navbtns"><a class="btn small" href="' + esc(gm) + '" target="_blank" rel="noopener">Google Maps</a>' +
       '<a class="btn small" href="' + wz + '" target="_blank" rel="noopener">Waze</a>' +
       (pin ? '' : '<span class="muted" style="font-size:11px">' + (x.pinUrl ? 'Waze by address' : 'by address') + '</span>') + '</div>';
+  }
+  /* ---- Share to WhatsApp: opens WhatsApp with the text filled in; the person picks the chat and taps Send ---- */
+  function mapsLink(place) {
+    var x = dealerOf(place), q = '';
+    if (x) {
+      var pin = /^(-?[\d.]+), (-?[\d.]+)$/.exec(x.pin || '');
+      if (pin) q = pin[1] + ',' + pin[2]; else if (x.pinUrl) return x.pinUrl; else q = x.address || '';
+    } else q = (S.places || {})[place] || '';
+    return q ? 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q) : '';
+  }
+  function placeText(place, indent) {
+    var x = dealerOf(place), m = mapsLink(place), out = [];
+    if (x && x.address) out.push(indent + x.address);
+    if (x && (x.phone || x.contact)) out.push(indent + '\u260E ' + [x.contact, x.phone].filter(Boolean).join(' '));
+    if (m) out.push(indent + '\uD83D\uDCCD ' + m);
+    return out;
+  }
+  function jobText(d) {
+    var L = ['\uD83C\uDFCD ' + d.model + ' ' + d.color + ' \u00b7 ' + (d.plate ? 'Plate ' : '') + d.chassis];
+    L.push('From: ' + d.from); L = L.concat(placeText(d.from, '   '));
+    L.push('To: ' + d.to + (thenTo(d) ? ' (then \u2192 ' + thenTo(d) + ')' : '')); L = L.concat(placeText(d.to, '   '));
+    if (d.urgent && isOpen(d)) L.push('\u26A1 URGENT');
+    if (d.neededBy && isOpen(d)) L.push('Needed by ' + shortDate(d.neededBy));
+    L.push('Status: ' + d.status + (d.driver ? ' \u00b7 driver ' + shortName(d.driver) : '') + (d.deliveryDate ? ' \u00b7 delivered ' + shortDate(d.deliveryDate) : ''));
+    if (d.remark) L.push('Note: ' + d.remark);
+    return L.join('\n');
+  }
+  function todayText(items, who) {
+    var L = ['\uD83D\uDE9A CK Logistic \u2013 ' + shortDate(S.today) + (who ? ' \u00b7 ' + who : '') + ' \u00b7 ' + items.length + ' bike' + (items.length > 1 ? 's' : '')];
+    var groups = [], by = {};
+    items.forEach(function (d) { if (!by[d.to]) { by[d.to] = []; groups.push(d.to); } by[d.to].push(d); });
+    groups.forEach(function (g, i) {
+      L.push(''); L.push((i + 1) + '. To ' + g + ' (' + by[g].length + ')');
+      L = L.concat(placeText(g, '   '));
+      by[g].forEach(function (d) {
+        L.push('   \u2022 ' + d.model + ' ' + d.color + ' ' + (d.plate ? 'plate ' : '') + d.chassis + ' \u2013 from ' + d.from +
+          (d.status === 'In Transit' ? ' (on lorry)' : '') + (thenTo(d) ? ' (then \u2192 ' + thenTo(d) + ')' : '') + (d.urgent ? ' \u26A1' : ''));
+      });
+    });
+    // Pick-ups at dealers, so the driver knows where to collect
+    var pick = {}; items.forEach(function (d) { if (d.status === 'Scheduled' && dealerOf(d.from)) pick[d.from] = (pick[d.from] || 0) + 1; });
+    var pk = Object.keys(pick);
+    if (pk.length) { L.push(''); L.push('Collect first:'); pk.forEach(function (p) { L.push('   ' + p + ' (' + pick[p] + ')'); L = L.concat(placeText(p, '      ')); }); }
+    return L.join('\n');
+  }
+  function waHref(text) { return 'https://wa.me/?text=' + encodeURIComponent(text); }
+  function waButton(text, label, cls) {
+    return '<a class="btn wa' + (cls ? ' ' + cls : '') + '" href="' + esc(waHref(text)) + '" target="_blank" rel="noopener">' + (label || '&#x1F4AC; WhatsApp') + '</a>';
   }
   function mayChooseDest(d) {
     return isMgr() || d.salesman === S.user.email || (isRole('Driver') && d.driver === S.user.email);
@@ -1756,7 +1811,7 @@ window.CK_BUILD = "2026-12-19T06:48:45.656Z";
       (d.hasPhoto ? '<img id="vPhoto" class="proof" alt="Proof photo">' : '') +
       (d.hasSig ? '<img id="vSig" class="proof" alt="Signature">' : '') +
       (!d.hasPhoto && !d.hasSig && d.status === 'Delivered' ? '<p class="muted">No proof saved for this delivery.</p>' : '') +
-      '<div class="foot"><button class="btn" data-close>Close</button>' + (extra || '') +
+      '<div class="foot"><button class="btn" data-close>Close</button>' + waButton(jobText(d)) + (extra || '') +
       (awaitingReceipt(d) && mayReceive(d) ? '<button class="btn primary" data-act="recv" data-id="' + esc(d.id) + '">Confirm received</button>' : '') +
       (mayUndoRecv(d) ? '<button class="btn" data-act="undorecv" data-id="' + esc(d.id) + '">Undo received</button>' : '') +
       (mayUndo(d) ? '<button class="btn danger" data-act="undo" data-id="' + esc(d.id) + '">&#x21A9; Undo delivered</button>' : '') + '</div>');
@@ -2301,7 +2356,7 @@ window.CK_BUILD = "2026-12-19T06:48:45.656Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '46';
+  var APP_VERSION = '47';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
