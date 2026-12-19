@@ -306,7 +306,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-19T08:31:41.593Z";
+window.CK_BUILD = "2026-12-19T08:37:57.242Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -640,7 +640,7 @@ window.CK_BUILD = "2026-12-19T08:31:41.593Z";
     };
     if (isRole('Admin')) return [all.pending, all.today, all.loading, all.history, all.stats, all.more];
     if (isRole('Sub Admin')) return [all.pending, all.today, all.loading, all.history, all.more];
-    if (isRole('Driver')) return [all.today, all.loading, all.pending, all.history, all.more];
+    if (isRole('Driver')) return [all.today, all.loading, all.history, all.more];   // no Pending: a driver sees only their own jobs
     return [all.pending, all.history, all.more];
   }
   function buildTabs() {
@@ -2438,7 +2438,7 @@ window.CK_BUILD = "2026-12-19T08:31:41.593Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '54';
+  var APP_VERSION = '55';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
