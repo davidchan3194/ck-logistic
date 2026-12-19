@@ -298,7 +298,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-19T05:48:06.030Z";
+window.CK_BUILD = "2026-12-19T06:02:47.580Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -789,7 +789,7 @@ window.CK_BUILD = "2026-12-19T05:48:06.030Z";
     var acts = '';
     if (d.to === 'TBC' && mayChooseDest(d)) acts += '<button class="btn small primary" data-act="dest" data-id="' + esc(d.id) + '">Set destination</button>';
     if (isMgr() || d.salesman === S.user.email) acts += '<button class="btn small" data-act="edit" data-id="' + esc(d.id) + '">Edit</button>';
-    if (isMgr()) acts += '<button class="btn small danger" data-act="cancel" data-id="' + esc(d.id) + '">Cancel</button>';
+    if (isMgr() || (d.salesman === S.user.email && d.status === 'Pending')) acts += '<button class="btn small danger" data-act="cancel" data-id="' + esc(d.id) + '">Cancel</button>';
     return acts;
   }
   /** Needed-by date and urgent flag (set by the salesman). "Hot" = urgent, or needed by tomorrow or earlier. */
@@ -889,7 +889,7 @@ window.CK_BUILD = "2026-12-19T05:48:06.030Z";
     S._found = items;
     var order = { 'In Transit': 0, 'Scheduled': 1, 'Pending': 2, 'Delivered': 3, 'Cancelled': 4 };
     var groups = {}, keys = [];
-    items.forEach(function (x) { var c = chKey(x.chassis); if (!groups[c]) { groups[c] = []; keys.push(c); } groups[c].push(x); });
+    items.forEach(function (x) { var c = chKey(x.chassis) + '|' + x.model; if (!groups[c]) { groups[c] = []; keys.push(c); } groups[c].push(x); }); // same number, other model = another bike
     keys.sort(function (a, b) {
       var oa = Math.min.apply(null, groups[a].map(function (x) { return order[x.status]; })), ob = Math.min.apply(null, groups[b].map(function (x) { return order[x.status]; }));
       return oa - ob || a.localeCompare(b);
@@ -1026,14 +1026,17 @@ window.CK_BUILD = "2026-12-19T05:48:06.030Z";
       }
       // Same duplicate check as the server (leading zeros ignored: 001552 = 1552), done on the phone so the answer is instant.
       var ch = p.chassis.toUpperCase().replace(/\s+/g, ''), key = chKey(ch);
-      var dup = S.deliveries.filter(function (x) { return x.id !== d.id && chKey(x.chassis) === key && isOpen(x); })[0];
-      if (dup) { toast('Chassis ' + ch + ' already has an open delivery (' + dup.from + ' to ' + dup.to + ', ' + dup.status + ').', true); return; }
+      // Same number AND same model = the same bike: refused. Same number, different model: may be a different bike, so only warned below.
+      var dup = S.deliveries.filter(function (x) { return x.id !== d.id && chKey(x.chassis) === key && isOpen(x) && (!x.model || x.model === p.model); })[0];
+      if (dup) { toast('Chassis ' + ch + ' (' + dup.model + ') already has an open delivery (' + dup.from + ' to ' + dup.to + ', ' + dup.status + ').', true); return; }
       // Possible double: same bike delivered there recently, or an open job that looks the same (chassis typo?). Ask once.
       var finalTo = p.via ? p.to : p.to;
       var warns = [];
       S.deliveries.forEach(function (x) {
         if (x.id === d.id || x.saving) return;
-        if (x.status === 'Delivered' && chKey(x.chassis) === key && (x.to === finalTo || x.finalTo === finalTo) && (daysSince(x.deliveryDate) || 0) <= 14)
+        if (isOpen(x) && chKey(x.chassis) === key && x.model !== p.model)
+          warns.push('Same number <b>' + esc(x.chassis) + '</b> is already open for a different model: <b>' + esc(x.model + ' ' + x.color) + '</b> ' + esc(x.from) + ' → ' + esc(x.to) + '. Different bike, or wrong model?');
+        else if (x.status === 'Delivered' && chKey(x.chassis) === key && (x.to === finalTo || x.finalTo === finalTo) && (daysSince(x.deliveryDate) || 0) <= 14)
           warns.push('<b>' + esc(x.chassis) + '</b> was already delivered to ' + esc(finalTo) + ' on ' + esc(shortDate(x.deliveryDate)) + '.');
         else if (isOpen(x) && x.model === p.model && x.color === p.color && x.from === p.from && (x.to === finalTo || x.finalTo === finalTo) && chKey(x.chassis) !== key)
           warns.push('An open job looks the same: <b>' + esc(x.model + ' ' + x.color) + '</b> ' + esc(x.from) + ' → ' + esc(finalTo) + ', chassis <b>' + esc(x.chassis) + '</b> (added ' + esc(shortDate(x.dateAdded)) + '). Typo?');
@@ -1108,6 +1111,7 @@ window.CK_BUILD = "2026-12-19T05:48:06.030Z";
   function cancelForm(d) {
     openModal('<h3>Cancel delivery</h3><p>' + esc(d.model + ' ' + d.color + ' · ' + d.chassis) + '</p>' +
       '<label>Reason<textarea id="cReason" maxlength="300"></textarea></label>' +
+      (isMgr() ? '' : '<p class="muted" style="font-size:12px">Admins are told that you cancelled it.</p>') +
       '<div class="foot"><button class="btn" data-close>Back</button><button class="btn primary" id="cGo">Cancel delivery</button></div>');
     $('cGo').onclick = function () {
       var r = $('cReason').value.trim();
@@ -1719,7 +1723,8 @@ window.CK_BUILD = "2026-12-19T05:48:06.030Z";
   var H = { q: '', from: '', to: '', items: null, total: 0 };
   function renderHistory() {
     if (!H.from) { H.to = S.today; H.from = shiftDate(S.today, -30); }
-    var h = '<div class="toolbar"><input id="hQ" class="grow" placeholder="Search chassis, model, branch" value="' + esc(H.q) + '"></div>' +
+    var h = '<div class="toolbar"><input id="hQ" class="grow" placeholder="Filter: model, branch or salesman" value="' + esc(H.q) + '"></div>' +
+      '<p class="muted" style="font-size:12px;margin:-4px 0 6px">Delivered and cancelled jobs between two dates. To find one bike by chassis or plate, use &#x1F50D; at the top.</p>' +
       '<div class="row"><label>From<input id="hFrom" type="date" value="' + esc(H.from) + '"></label>' +
       '<label>To<input id="hTo" type="date" value="' + esc(H.to) + '"></label></div>' +
       '<button class="btn primary block" id="hGo">Search</button><div id="hRes" style="margin-top:12px"></div>';
@@ -2248,7 +2253,7 @@ window.CK_BUILD = "2026-12-19T05:48:06.030Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '42';
+  var APP_VERSION = '43';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
