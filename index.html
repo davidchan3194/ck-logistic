@@ -306,7 +306,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-19T08:15:01.761Z";
+window.CK_BUILD = "2026-12-19T08:22:35.689Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -1330,12 +1330,6 @@ window.CK_BUILD = "2026-12-19T08:15:01.761Z";
     h += '<div class="tiles t3"><div class="tile"><div class="v">' + sched.length + '</div><div class="l">Scheduled</div></div>' +
       '<div class="tile"><div class="v">' + transit.length + '</div><div class="l">On the lorry</div></div>' +
       '<div class="tile"><div class="v">' + doneToday.length + '</div><div class="l">Delivered today</div></div></div>';
-    if (isRole('Driver', 'Admin')) {
-      var myToday = (S.expenses || []).filter(function (x) { return x.date === S.today && (!isRole('Admin') || x.driver === S.user.email); });
-      var sum = myToday.reduce(function (s, x) { return s + x.amount; }, 0);
-      h += '<div class="row" style="align-items:center;margin:4px 0 10px"><button class="btn" id="expBtn" style="flex:0 0 auto">+ Add expense</button>' +
-        '<span class="muted" style="font-size:13px">' + (myToday.length ? 'Today: ' + myToday.length + ' expense' + (myToday.length > 1 ? 's' : '') + ', RM ' + sum.toFixed(2) : 'Fuel, toll, parking…') + '</span></div>';
-    }
     if (list.length) {
       var who = isRole('Driver') ? shortName(S.user.email) : (S.todayDriver !== 'ALL' && S.todayDriver !== '-' ? shortName(S.todayDriver) : (byDriver ? 'all drivers' : ''));
       var shareItems = list.slice().sort(function (a, b) { return (Number(a.stop) || 999) - (Number(b.stop) || 999) || placeKey(a.to).localeCompare(placeKey(b.to)); });
@@ -2442,7 +2436,7 @@ window.CK_BUILD = "2026-12-19T08:15:01.761Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '52';
+  var APP_VERSION = '53';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
