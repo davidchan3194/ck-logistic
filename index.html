@@ -284,7 +284,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-19T03:14:41.324Z";
+window.CK_BUILD = "2026-12-19T03:20:37.039Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -574,9 +574,9 @@ window.CK_BUILD = "2026-12-19T03:14:41.324Z";
     setTimeout(refreshPushToken, 6000);
   }
   // Opened by tapping a notification: show that job once the fresh data is in.
-  S.jobToOpen = (/[?&]job=([^&#]+)/.exec(location.search) || [])[1] || '';
+  S.jobToOpen = /[?&](job|tab)=/.test(location.search) ? location.search : '';
   if (S.jobToOpen && window.history && history.replaceState) history.replaceState(null, '', location.pathname);
-  function maybeOpenJob() { if (S.jobToOpen && S.user) { var j = S.jobToOpen; S.jobToOpen = ''; openJobFromUrl('?job=' + j); } }
+  function maybeOpenJob() { if (S.jobToOpen && S.user) { var j = S.jobToOpen; S.jobToOpen = ''; openJobFromUrl(j); } }
   /** Redraw the current list with new data without jumping to the top or losing ticked boxes. */
   function rerender(afterChange) {
     if (!S.tab || !$('modal').classList.contains('hidden')) return;
@@ -2070,7 +2070,7 @@ window.CK_BUILD = "2026-12-19T03:14:41.324Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '38';
+  var APP_VERSION = '39';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
@@ -2236,7 +2236,9 @@ window.CK_BUILD = "2026-12-19T03:14:41.324Z";
   function pushCard() {
     if (!S.pushCfg) return '';
     var h = '<h2>Notifications</h2>';
-    var why = isRole('Salesman') ? 'Get a message on this phone the moment your bikes are delivered.' : 'Get a message on this phone when bikes you requested are delivered.';
+    var why = isRole('Salesman') ? 'Get a message on this phone the moment your bikes are delivered.'
+      : isRole('Driver') ? 'Get a message on this phone when bikes are added to your Today list.'
+      : 'Get a message on this phone when bikes you requested are delivered, or bikes are given to you to drive.';
     if (!window.CK_BUILD) return h + '<p class="muted" style="font-size:13px">Open the fast app to turn on notifications.</p>';
     if (!pushSupported()) {
       return h + '<p style="font-size:13px">' + (isIOS() && !isStandalone()
@@ -2251,11 +2253,11 @@ window.CK_BUILD = "2026-12-19T03:14:41.324Z";
   // Reminder for salesmen until they turn it on (or close it).
   function pushBanner() {
     var old = $('pushbar'); if (old) old.remove();
-    if (!S.user || !S.pushCfg || !isRole('Salesman') || pushIsOn() || store.get('ck_push_hide')) return;
+    if (!S.user || !S.pushCfg || !isRole('Salesman', 'Driver') || pushIsOn() || store.get('ck_push_hide')) return;
     if (!pushSupported() || Notification.permission === 'denied') return;
     var b = document.createElement('div');
     b.className = 'qbar'; b.id = 'pushbar';
-    b.innerHTML = '<span>&#x1F514; Get notified when your bikes are delivered.</span><button class="btn small" id="pushOn">Turn on</button>' +
+    b.innerHTML = '<span>&#x1F514; ' + (isRole('Driver') ? 'Get notified when bikes are added to your Today list.' : 'Get notified when your bikes are delivered.') + '</span><button class="btn small" id="pushOn">Turn on</button>' +
       '<button class="icon-btn" id="pushX" aria-label="Close" style="font-size:18px">&#x2715;</button>';
     document.body.insertBefore(b, document.body.firstChild);
   }
@@ -2268,6 +2270,11 @@ window.CK_BUILD = "2026-12-19T03:14:41.324Z";
   });
   // Tapping a notification: open that job.
   function openJobFromUrl(u) {
+    var tb = /[?&]tab=(\w+)/.exec(u || '');
+    if (tb) {
+      if (tabsFor().some(function (x) { return x.id === tb[1]; })) go(tb[1]);
+      if (!/[?&]job=/.test(u)) return true;
+    }
     var m = /[?&]job=([^&#]+)/.exec(u || location.search); if (!m) return false;
     var id = decodeURIComponent(m[1]);
     var d = byId(id);
@@ -2300,9 +2307,9 @@ window.CK_BUILD = "2026-12-19T03:14:41.324Z";
   function showNotices() {
     var list = (S.notices && S.notices.items) || [];
     var h = '<h3>Notifications</h3>';
-    if (!list.length) h += '<div class="empty">No notifications yet.<br><span class="muted" style="font-size:13px">You get one here when bikes you requested are delivered.</span></div>';
+    if (!list.length) h += '<div class="empty">No notifications yet.<br><span class="muted" style="font-size:13px">' + (isRole('Driver') ? 'You get one here when bikes are added to your Today list.' : 'You get one here when bikes you requested are delivered.') + '</span></div>';
     else h += '<div class="nlist">' + list.map(function (n) {
-      return '<button class="nitem' + (n.read ? '' : ' unread') + '" data-njob="' + esc(n.job) + '"><div class="nt">' + esc(n.title) + '</div>' +
+      return '<button class="nitem' + (n.read ? '' : ' unread') + '" data-njob="' + esc(n.job) + '"' + (n.tab ? ' data-ntab="' + esc(n.tab) + '"' : '') + '><div class="nt">' + esc(n.title) + '</div>' +
         '<div class="nb">' + esc(n.body) + '</div><div class="nw">' + esc(niceTime(n.time)) + '</div></button>';
     }).join('') + '</div><p class="muted" style="font-size:12px;text-align:center;margin:8px 0 0">Last ' + list.length + ' notification' + (list.length === 1 ? '' : 's') + ' of the past 60 days</p>';
     if (pushSupported() && S.pushCfg && !pushIsOn() && Notification.permission !== 'denied') h += '<button class="btn block" id="pushOn" style="margin-top:10px">&#x1F514; Also get them on this phone</button>';
@@ -2321,7 +2328,7 @@ window.CK_BUILD = "2026-12-19T03:14:41.324Z";
     var t = e.target;
     if (t.closest && t.closest('#bellBtn')) return showNotices();
     var ni = t.closest && t.closest('[data-njob]');
-    if (ni) { var j = ni.getAttribute('data-njob'); closeModal(); if (j) openJobFromUrl('?job=' + encodeURIComponent(j)); }
+    if (ni) { var j = ni.getAttribute('data-njob'), tb = ni.getAttribute('data-ntab'); closeModal(); if (j) openJobFromUrl('?job=' + encodeURIComponent(j) + (tb ? '&tab=' + tb : '')); else if (tb) openJobFromUrl('?tab=' + tb); }
   });
 
   /* ---------------- Start ---------------- */
