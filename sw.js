@@ -52,3 +52,24 @@ self.addEventListener('fetch', function (e) {
   }
   e.respondWith(caches.match(req).then(function (m) { return m || fetch(req); }));
 });
+
+/* ---- Notifications (sent through Firebase as data messages; shown here so they look the same on every phone) ---- */
+self.addEventListener('push', function (e) {
+  var j = {};
+  try { j = e.data ? e.data.json() : {}; } catch (x) { j = { body: e.data ? e.data.text() : '' }; }
+  var d = j.data || j, n = j.notification || {};
+  var opts = { body: d.body || n.body || '', icon: 'icon-192.png', data: { url: d.url || './' } };
+  if (d.tag) opts.tag = d.tag;
+  e.waitUntil(self.registration.showNotification(d.title || n.title || 'CK Logistic', opts));
+});
+self.addEventListener('notificationclick', function (e) {
+  e.notification.close();
+  var url = new URL((e.notification.data && e.notification.data.url) || './', self.registration.scope).href;
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (list) {
+    for (var i = 0; i < list.length; i++) {
+      var c = list[i];
+      if (c.url.indexOf(self.registration.scope) === 0 && 'focus' in c) { c.postMessage({ type: 'openJob', url: url }); return c.focus(); }
+    }
+    return self.clients.openWindow(url);
+  }));
+});
