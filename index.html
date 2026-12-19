@@ -6,6 +6,10 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="CK Logistic">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <title>CK Logistic</title>
   <meta charset="utf-8">
   <style>
@@ -268,7 +272,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-18T10:10:51.189Z";
+window.CK_BUILD = "2026-12-19T01:52:15.492Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -1799,6 +1803,7 @@ window.CK_BUILD = "2026-12-18T10:10:51.189Z";
       'It goes to all admins, or to the emails in the sheet\'s Settings tab, row "Daily summary to". Set row "Daily summary" to No to stop it.</p>' +
       '<button class="btn block" id="sumBtn">Email me today\'s summary now</button>';
     if (isRole('Admin')) h += '<h2>Users</h2><div id="uList" class="muted">Loading…</div><button class="btn block" id="uAdd">+ Add user</button>';
+    h += installCard();
     h += '<h2>My account</h2><div class="card"><div class="main"><div class="title">' + esc(S.user.name) + '</div><div class="sub">' + esc(S.user.email) + ' · ' + esc(S.user.role) + ' · ' + esc(S.user.branch) + '</div></div></div>' +
       '<button class="btn block" id="myPin">Change my PIN</button><button class="btn block danger" id="logoutBtn">Sign out</button>' +
       '<p class="muted" style="text-align:center;font-size:12px;margin-top:14px">' + esc(versionText()) + '</p>';
@@ -2047,7 +2052,7 @@ window.CK_BUILD = "2026-12-18T10:10:51.189Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '34';
+  var APP_VERSION = '35';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
@@ -2082,9 +2087,63 @@ window.CK_BUILD = "2026-12-18T10:10:51.189Z";
     document.body.insertBefore(b, document.body.firstChild);
   }
 
+  /* ---------------- Install on the phone ---------------- */
+  var installEvt = null;
+  function isStandalone() { return (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true; }
+  function isIOS() { return /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); }
+  if (window.CK_BUILD && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === '127.0.0.1')) {
+    window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () { /* still works as a web page */ }); });
+  }
+  window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); installEvt = e; installBanner(); if (S.tab === 'more' && S.user) renderMore(); });
+  window.addEventListener('appinstalled', function () {
+    installEvt = null; store.set('ck_inst_hide', '1'); installBanner();
+    toast('Installed. Open CK Logistic from your home screen.');
+    if (S.tab === 'more' && S.user) renderMore();
+  });
+  function installHow() {
+    if (installEvt) return '<p class="muted" style="font-size:13px">Adds a CK Logistic icon to your home screen. It opens full screen, like an app, and opens even with no signal.</p>' +
+      '<button class="btn block primary" id="instBtn">Install CK Logistic</button>';
+    if (isIOS()) return '<p style="font-size:13px">In <b>Safari</b>: tap the <b>Share</b> button (square with an arrow ↑) at the bottom, scroll down, tap <b>Add to Home Screen</b>, then <b>Add</b>.</p>';
+    return '<p style="font-size:13px">Open the browser menu <b>⋮</b> (top right) and tap <b>Install app</b> or <b>Add to Home screen</b>.</p>';
+  }
+  function installCard() {
+    if (isStandalone()) return '';
+    if (!window.CK_BUILD) return '<h2>Install on this phone</h2><p class="muted" style="font-size:13px">Open the fast app first, then install it from its More tab.</p>' +
+      '<a class="btn block" href="' + FAST_LINK + '" target="_top" rel="noopener">Open fast app</a>';
+    return '<h2>Install on this phone</h2>' + installHow();
+  }
+  function doInstall() {
+    if (!installEvt) return;
+    var ev = installEvt; installEvt = null;
+    ev.prompt();
+    (ev.userChoice || Promise.resolve({})).then(function (c) {
+      if (c && c.outcome === 'accepted') store.set('ck_inst_hide', '1');
+      installBanner(); if (S.tab === 'more' && S.user) renderMore();
+    });
+  }
+  // A small reminder at the top until it is installed or closed.
+  function installBanner() {
+    var old = $('instbar'); if (old) old.remove();
+    if (!window.CK_BUILD || isStandalone() || store.get('ck_inst_hide')) return;
+    if (!installEvt && !isIOS()) return;   // Android shows the button only once the browser allows installing
+    var b = document.createElement('div');
+    b.className = 'qbar'; b.id = 'instbar';
+    b.innerHTML = '<span>&#x1F4F2; Put <b>CK Logistic</b> on your home screen.</span>' +
+      (installEvt ? '<button class="btn small" id="instBtn">Install</button>' : '<button class="btn small" id="instHow">How</button>') +
+      '<button class="icon-btn" id="instX" aria-label="Close" style="font-size:18px">&#x2715;</button>';
+    document.body.insertBefore(b, document.body.firstChild);
+  }
+  document.addEventListener('click', function (e) {
+    var t = e.target;
+    if (t.id === 'instBtn') doInstall();
+    else if (t.id === 'instHow') openModal('<h3>Put CK Logistic on your home screen</h3>' + installHow() + '<div class="foot"><button class="btn" data-close>OK</button></div>');
+    else if (t.id === 'instX') { store.set('ck_inst_hide', '1'); installBanner(); toast('You can still install it from More.'); }
+  });
+
   /* ---------------- Start ---------------- */
   S.token = store.get('ck_token'); S.pendingView = store.get('ck_pv') || 'table'; S.todayView = store.get('ck_tv') || 'list'; S.todayDriver = 'ALL'; S.dsel = {};
   oldLinkBanner();
+  installBanner();
   setTimeout(checkForUpdate, 3000);
   if ($('appVersion')) $('appVersion').textContent = versionText();
   refreshQueue();
