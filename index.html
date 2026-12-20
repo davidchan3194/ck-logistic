@@ -268,6 +268,14 @@
   .login-logo { display: block; width: 170px; max-width: 60%; height: auto; margin: 0 auto 6px; }
   .login-card h1 { text-align: center; }
   .login-card > p.muted:first-of-type { text-align: center; }
+  .scanwrap { overflow-x: auto; margin-top: 10px; }
+  .ptable.scan td { vertical-align: top; padding: 4px 3px; }
+  .ptable.scan input { padding: 6px; font-size: 14px; margin: 0; }
+  .ptable.scan input[type=checkbox] { width: auto; margin-top: 8px; }
+  .ptable.scan .scCh { width: 6.5em; } .ptable.scan .scCo { width: 6.5em; }
+  .ptable.scan .vin { font-size: 10.5px; margin-top: 2px; }
+  .ptable.scan input.bad { border-color: var(--bad, #c62828); background: #fff3f3; }
+  ul.scanerr { padding-left: 18px; font-size: 13px; }
 </style>
 
 </head>
@@ -310,7 +318,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-20T23:22:37.720Z";
+window.CK_BUILD = "2026-12-20T23:55:48.730Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -396,7 +404,7 @@ window.CK_BUILD = "2026-12-20T23:22:37.720Z";
   function isRole() { for (var i = 0; i < arguments.length; i++) if (S.user && S.user.role === arguments[i]) return true; return false; }
 
   /* ---------------- Server calls ---------------- */
-  var READS = ['bootstrap', 'history', 'stats', 'getImage', 'listUsers', 'markNoticesRead', 'testPush'];
+  var READS = ['bootstrap', 'history', 'stats', 'getImage', 'listUsers', 'markNoticesRead', 'testPush', 'scanDoc'];
   S.writeSeq = 0;
   S.inflight = 0; S.lastWriteDone = 0;
   function call(action, payload, quiet) {
@@ -740,7 +748,7 @@ window.CK_BUILD = "2026-12-20T23:22:37.720Z";
     shown.sort(function (a, b) { return tbcFirst(a.to).localeCompare(tbcFirst(b.to)) || prio(a).localeCompare(prio(b)) || a.dateAdded.localeCompare(b.dateAdded); });
 
     var h = '<div class="toolbar"><div class="grow"><b>' + list.length + '</b> waiting for delivery</div>';
-    if (isRole('Admin', 'Sub Admin', 'Salesman', 'Branch Manager')) h += '<button class="btn primary small" id="newBtn">+ New</button>';
+    if (isRole('Admin', 'Sub Admin', 'Salesman', 'Branch Manager')) h += '<button class="btn small" id="scanBtn" title="Add bikes from a DO or invoice">&#x1F4C4; From DO</button> <button class="btn primary small" id="newBtn">+ New</button>';
     h += '</div>';
     h += receiveBanner() + arriveBanner() + bmChips;
     if (isRole('Salesman', 'Admin', 'Sub Admin')) h += '<div class="chips"><span class="chip ' + (S.mineOnly ? 'on' : '') + '" id="mineChip">Only mine</span></div>';
@@ -1873,6 +1881,87 @@ window.CK_BUILD = "2026-12-20T23:22:37.720Z";
     navigator.geolocation.getCurrentPosition(function (p) { cb({ lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy }); },
       function () { cb(null); }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
   }
+  /* ---- Add bikes from a DO / invoice: the server reads the file (Google Drive OCR), you check, then they are added to Pending ---- */
+  function scanForm() {
+    openModal('<h3>Add bikes from a DO / invoice</h3>' +
+      '<p class="muted" style="font-size:13px">Choose the PDF, or take a clear photo of the paper: flat, good light, the whole page. ' +
+      'The app reads the chassis numbers; you check them before anything is saved.</p>' +
+      '<label class="btn block">&#x1F4F7; Take photo<input id="scCam" type="file" accept="image/*" capture="environment" class="hidden"></label>' +
+      '<label class="btn block" style="margin-top:8px">&#x1F4C4; Choose PDF or photo<input id="scFile" type="file" accept="application/pdf,image/*" class="hidden"></label>' +
+      '<p id="scMsg" class="muted" style="font-size:13px;margin-top:10px"></p>' +
+      '<div class="foot"><button class="btn" data-close>Back</button></div>');
+    var go = function (f) {
+      if (!f) return;
+      var isPdf = f.type === 'application/pdf' || /\.pdf$/i.test(f.name);
+      if (isPdf && f.size > 8 * 1024 * 1024) { toast('This PDF is over 8 MB. Send a smaller one.', true); return; }
+      $('scMsg').textContent = 'Reading the document… about 10 to 30 seconds.';
+      var read = isPdf ? new Promise(function (res, rej) {
+        var r = new FileReader();
+        r.onload = function () { res(String(r.result).replace(/^data:[^;,]*;/, 'data:application/pdf;')); };
+        r.onerror = rej; r.readAsDataURL(f);
+      }) : resizeImage(f, 2200, 0.88);
+      read.then(function (data) { return call('scanDoc', { data: data }); })
+        .then(function (r) { scanCheck(r); })
+        .catch(function (e) { if ($('scMsg')) $('scMsg').textContent = ''; if (!e.server && !e.network) toast('Could not open this file.', true); });
+    };
+    $('scCam').onchange = function (e) { go(e.target.files[0]); };
+    $('scFile').onchange = function (e) { go(e.target.files[0]); };
+  }
+  function scanCheck(r) {
+    var bikes = r.bikes || [];
+    if (!bikes.length) {
+      openModal('<h3>No chassis number found</h3><p>The app could not find a 17-character chassis number in this document. ' +
+        'Try a clearer photo (flat, good light, the whole page) or the PDF. You can still add the bikes with + New.</p>' +
+        '<div class="foot"><button class="btn primary" data-close>OK</button></div>');
+      return;
+    }
+    var rows = bikes.map(function (b, i) {
+      return '<tr><td><input type="checkbox" class="scTick" data-i="' + i + '" checked></td>' +
+        '<td><input class="scCh" data-i="' + i + '" value="' + esc(b.chassis) + '" maxlength="6"><div class="muted vin">' + esc(b.vin) + '</div></td>' +
+        '<td><input class="scMo" data-i="' + i + '" value="' + esc(b.model) + '" maxlength="40" autocapitalize="characters"></td>' +
+        '<td><input class="scCo" data-i="' + i + '" value="' + esc(b.color) + '" maxlength="40" autocapitalize="characters"></td></tr>';
+    }).join('');
+    var nb = bikes.length + (bikes.length > 1 ? ' bikes' : ' bike');
+    openModal('<h3>' + nb + ' found' + (r.doNo ? ' · ' + esc(r.doNo) : '') + '</h3>' +
+      '<p class="muted" style="font-size:13px">Check each line against the paper. Untick any bike you do not want.</p>' +
+      placeField('scFrom', 'From (supplier)', r.supplier || '', 'from') +
+      (r.suppliers && r.suppliers.length > 1 ? '<p class="muted" style="font-size:12px;margin:2px 0 0">Could be: ' + esc(r.suppliers.join(', ')) + '</p>' : '') +
+      placeField('scTo', 'To', 'HQ', 'to') +
+      '<label>Remark (saved on every bike)<input id="scRem" maxlength="200" value="' + esc(r.doNo ? 'DO ' + r.doNo : '') + '"></label>' +
+      '<div class="scanwrap"><table class="ptable scan"><thead><tr><th></th><th>Chassis</th><th>Model</th><th>Colour</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+      (bikes.length > 1 ? '<button class="btn small" id="scSame">Copy first model and colour to all</button>' : '') +
+      '<div class="foot"><button class="btn" data-close>Back</button><button class="btn primary" id="scGo">Add to Pending</button></div>');
+    wirePlace('scFrom', 'from', function () { return $('scTo').value; });
+    wirePlace('scTo', 'to', function () { return $('scFrom').value; });
+    var q = function (cls, i) { return document.querySelector('.' + cls + '[data-i="' + i + '"]'); };
+    if ($('scSame')) $('scSame').onclick = function () {
+      bikes.forEach(function (b, i) { if (i) { q('scMo', i).value = q('scMo', 0).value; q('scCo', i).value = q('scCo', 0).value; } });
+    };
+    $('scGo').onclick = function () {
+      var from = $('scFrom').value, to = $('scTo').value, remark = $('scRem').value.trim(), items = [], bad = false;
+      if (!from || !to) { toast('Choose From and To.', true); return; }
+      if (from === to) { toast('From and To cannot be the same place.', true); return; }
+      bikes.forEach(function (b, i) {
+        if (!q('scTick', i).checked) return;
+        var ch = q('scCh', i).value.trim().toUpperCase(), mo = q('scMo', i).value.trim().toUpperCase(), co = q('scCo', i).value.trim().toUpperCase();
+        var ok = /^[A-Z0-9]{6}$/.test(ch) && mo && co;
+        [q('scCh', i), q('scMo', i), q('scCo', i)].forEach(function (el) { el.classList.toggle('bad', !el.value.trim() || (el === q('scCh', i) && !/^[A-Z0-9]{6}$/.test(ch))); });
+        if (!ok) { bad = true; return; }
+        // Full chassis and engine go in the remark (left out of WhatsApp lists), only when the 6 characters still match.
+        var full = ch === b.chassis ? ['Chassis ' + b.vin].concat(b.engine ? ['Engine ' + b.engine] : []) : [];
+        items.push({ model: mo, color: co, chassis: ch, from: from, to: to, remark: [remark].concat(full).filter(Boolean).join(' / ') });
+      });
+      if (bad) { toast('Fill in the red boxes: chassis is 6 letters or numbers; model and colour are needed.', true); return; }
+      if (!items.length) { toast('Tick at least one bike.', true); return; }
+      call('addDeliveries', { items: items }).then(function (res) {
+        var ok = res.results.filter(function (x) { return x.ok; }), no = res.results.filter(function (x) { return !x.ok; });
+        closeModal(); afterWrite();   // redraw Pending first (it does not redraw under an open popup)
+        openModal('<h3>' + ok.length + ' added to Pending</h3>' +
+          (no.length ? '<p>Not added (' + no.length + '):</p><ul class="scanerr">' + no.map(function (x) { return '<li><b>' + esc(x.chassis) + '</b> – ' + esc(x.error) + '</li>'; }).join('') + '</ul>' : '') +
+          '<div class="foot"><button class="btn primary" data-close>OK</button></div>');
+      });
+    };
+  }
   function resizeImage(file, max, q) {
     return new Promise(function (resolve, reject) {
       var img = new Image();
@@ -2425,6 +2514,7 @@ window.CK_BUILD = "2026-12-20T23:22:37.720Z";
     if (t.id === 'refreshBtn') return load(true);
     if (t.id === 'qRetry') { t.textContent = 'Sending…'; return flushQueue(); }
     if (t.id === 'newBtn') return deliveryForm();
+    if (t.id === 'scanBtn') return scanForm();
     if (t.id === 'schedBtn') return scheduleForm();
     if (t.id === 'hGo') return searchHistory();
     if (t.id === 'mineChip') { S.mineOnly = !S.mineOnly; return renderPending(); }
@@ -2523,7 +2613,7 @@ window.CK_BUILD = "2026-12-20T23:22:37.720Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '63';
+  var APP_VERSION = '64';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
