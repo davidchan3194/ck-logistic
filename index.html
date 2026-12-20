@@ -310,7 +310,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-19T10:04:42.237Z";
+window.CK_BUILD = "2026-12-20T22:51:22.118Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -1374,7 +1374,7 @@ window.CK_BUILD = "2026-12-19T10:04:42.237Z";
     if (list.length) {
       var who = isRole('Driver') ? shortName(S.user.email) : (S.todayDriver !== 'ALL' && S.todayDriver !== '-' ? shortName(S.todayDriver) : (byDriver ? 'all drivers' : ''));
       var shareItems = list.slice().sort(function (a, b) { return (Number(a.stop) || 999) - (Number(b.stop) || 999) || placeKey(a.to).localeCompare(placeKey(b.to)); });
-      h += '<div class="row" style="align-items:center;margin:0 0 10px">' + waButton(todayText(shareItems, who), '&#x1F4AC; Share today\'s list', 'small') +
+      h += '<div class="row" style="align-items:center;margin:0 0 10px">' + waButton(todayText(shareItems), '&#x1F4AC; Share today\'s list', 'small') +
         '<span class="muted" style="font-size:12px">' + shareItems.length + ' bike' + (shareItems.length > 1 ? 's' : '') + (who ? ' · ' + esc(who) : '') + '</span></div>';
     }
     var waiting = Object.keys(S.queued).map(function (id) { return byId(id); }).filter(Boolean);
@@ -1583,22 +1583,29 @@ window.CK_BUILD = "2026-12-19T10:04:42.237Z";
     if (d.remark) L.push('Note: ' + d.remark);
     return L.join('\n');
   }
-  function todayText(items, who) {
-    var L = ['\uD83D\uDE9A CK Logistic \u2013 ' + shortDate(S.today) + (who ? ' \u00b7 ' + who : '') + ' \u00b7 ' + items.length + ' bike' + (items.length > 1 ? 's' : '')];
+  /** Fixed emoji per place, like the hand-written WhatsApp list (19 Dec 2026, Draft C). */
+  var WA_EMOJI = { SMY: '\uD83C\uDF37', RC: '\uD83C\uDF39', KRR: '\uD83D\uDEF5', TPP: '\uD83D\uDEF4', MFS: '\uD83C\uDFCD\uFE0F',
+    HQ: '\uD83C\uDFE2', SBG: '\uD83C\uDF3B', PP: '\uD83C\uDF34', PUJ: '\uD83C\uDF3C', DKL: '\uD83C\uDF40', TBC: '\u2753' };
+  function waEmoji(place) { return WA_EMOJI[place] || (dealerOf(place) ? '\uD83C\uDFEA' : '\uD83D\uDCCD'); }
+  /** One line per bike: request date, model, colour, *C:chassis FROM*, (lorry), (remark). */
+  function waLine(d) {
+    var rem = String(d.remark || '').replace(/\s+/g, ' ').trim();
+    if (rem.length > 40) rem = rem.slice(0, 38) + '\u2026';
+    return (shortDate(d.dateAdded) + ' ' + d.model + ' ' + d.color).replace(/\s+/g, ' ').trim().toUpperCase() +
+      ' *' + (d.plate ? 'P:' : 'C:') + d.chassis + ' ' + d.from + '*' +
+      (d.status === 'In Transit' ? ' (lorry)' : '') + (thenTo(d) ? ' (then ' + thenTo(d) + ')' : '') + (d.urgent ? ' \u26A1' : '') +
+      (rem ? ' (' + rem + ')' : '');
+  }
+  function todayText(items) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(S.today || '');
+    var L = ['*' + (m ? m[3] + '/' + m[2] + '/' + m[1] : S.today) + '*', '\u26A0\uFE0F'.repeat(9)];
     var groups = [], by = {};
     items.forEach(function (d) { if (!by[d.to]) { by[d.to] = []; groups.push(d.to); } by[d.to].push(d); });
-    groups.forEach(function (g, i) {
-      L.push(''); L.push((i + 1) + '. To ' + g + ' (' + by[g].length + ')');
-      L = L.concat(placeText(g, '   '));
-      by[g].forEach(function (d) {
-        L.push('   \u2022 ' + d.model + ' ' + d.color + ' ' + (d.plate ? 'plate ' : '') + d.chassis + ' \u2013 from ' + d.from +
-          (d.status === 'In Transit' ? ' (on lorry)' : '') + (thenTo(d) ? ' (then \u2192 ' + thenTo(d) + ')' : '') + (d.urgent ? ' \u26A1' : ''));
-      });
+    groups.forEach(function (g) {
+      L.push(''); L.push(waEmoji(g) + ' *' + g + '*');
+      by[g].forEach(function (d) { L.push(waLine(d)); });
+      L = L.concat(placeText(g, ''));   // dealers only: address, phone, Maps link
     });
-    // Pick-ups at dealers, so the driver knows where to collect
-    var pick = {}; items.forEach(function (d) { if (d.status === 'Scheduled' && dealerOf(d.from)) pick[d.from] = (pick[d.from] || 0) + 1; });
-    var pk = Object.keys(pick);
-    if (pk.length) { L.push(''); L.push('Collect first:'); pk.forEach(function (p) { L.push('   ' + p + ' (' + pick[p] + ')'); L = L.concat(placeText(p, '      ')); }); }
     return L.join('\n');
   }
   function waHref(text) { return 'https://wa.me/?text=' + encodeURIComponent(text); }
@@ -2487,7 +2494,7 @@ window.CK_BUILD = "2026-12-19T10:04:42.237Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '59';
+  var APP_VERSION = '60';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
