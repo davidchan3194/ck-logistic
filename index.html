@@ -310,7 +310,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-20T22:51:22.118Z";
+window.CK_BUILD = "2026-12-20T23:02:54.559Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -1596,16 +1596,36 @@ window.CK_BUILD = "2026-12-20T22:51:22.118Z";
       (d.status === 'In Transit' ? ' (lorry)' : '') + (thenTo(d) ? ' (then ' + thenTo(d) + ')' : '') + (d.urgent ? ' \u26A1' : '') +
       (rem ? ' (' + rem + ')' : '');
   }
+  function notBranch(p) { return !!p && p !== 'TBC' && !isOurBranch(p); }   // a dealer or other outside place
+  /** Dealer / outside place block: name, address, contact, Maps link, then its bikes with the full remark (DO no. etc.). */
+  function outsideBlock(title, place, list, other) {
+    var L = ['', '\uD83C\uDFEA *' + title + ' \u2013 ' + place + '*'];
+    L = L.concat(placeText(place, ''));
+    list.forEach(function (d) {
+      var rem = String(d.remark || '').replace(/\s+/g, ' ').trim();
+      L.push((shortDate(d.dateAdded) + ' ' + d.model + ' ' + d.color).replace(/\s+/g, ' ').trim().toUpperCase() +
+        ' *' + (d.plate ? 'P:' : 'C:') + d.chassis + ' ' + other(d) + '*' + (d.status === 'In Transit' ? ' (lorry)' : '') + (d.urgent ? ' \u26A1' : ''));
+      if (rem) L.push('   \uD83D\uDCDD ' + rem);
+    });
+    return L;
+  }
   function todayText(items) {
     var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(S.today || '');
     var L = ['*' + (m ? m[3] + '/' + m[2] + '/' + m[1] : S.today) + '*', '\u26A0\uFE0F'.repeat(9)];
-    var groups = [], by = {};
-    items.forEach(function (d) { if (!by[d.to]) { by[d.to] = []; groups.push(d.to); } by[d.to].push(d); });
+    // Branch to branch first, grouped by destination; dealer pick-ups and dealer drops get their own blocks below.
+    var groups = [], by = {}, pick = {}, pickO = [], drop = {}, dropO = [];
+    items.forEach(function (d) {
+      if (notBranch(d.from) && d.status === 'Scheduled') { if (!pick[d.from]) { pick[d.from] = []; pickO.push(d.from); } pick[d.from].push(d); }
+      else if (notBranch(d.to)) { if (!drop[d.to]) { drop[d.to] = []; dropO.push(d.to); } drop[d.to].push(d); }
+      else { if (!by[d.to]) { by[d.to] = []; groups.push(d.to); } by[d.to].push(d); }
+    });
     groups.forEach(function (g) {
       L.push(''); L.push(waEmoji(g) + ' *' + g + '*');
       by[g].forEach(function (d) { L.push(waLine(d)); });
-      L = L.concat(placeText(g, ''));   // dealers only: address, phone, Maps link
     });
+    if (pickO.length || dropO.length) { L.push(''); L.push('\u2501'.repeat(12)); }
+    pickO.forEach(function (p) { L = L.concat(outsideBlock('PICK UP', p, pick[p], function (d) { return '\u2192 ' + d.to; })); });
+    dropO.forEach(function (p) { L = L.concat(outsideBlock('SEND TO', p, drop[p], function (d) { return 'from ' + d.from; })); });
     return L.join('\n');
   }
   function waHref(text) { return 'https://wa.me/?text=' + encodeURIComponent(text); }
@@ -2494,7 +2514,7 @@ window.CK_BUILD = "2026-12-20T22:51:22.118Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '60';
+  var APP_VERSION = '61';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
