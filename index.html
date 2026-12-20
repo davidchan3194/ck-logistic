@@ -310,7 +310,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-20T23:15:17.043Z";
+window.CK_BUILD = "2026-12-20T23:22:37.720Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -753,6 +753,8 @@ window.CK_BUILD = "2026-12-20T23:15:17.043Z";
 
     h += '<div class="chips"><span class="chip ' + (S.pendingView !== 'cards' ? 'on' : '') + '" data-pv="table">&#x2630; Table</span>' +
       '<span class="chip ' + (S.pendingView === 'cards' ? 'on' : '') + '" data-pv="cards">&#x25A6; Cards</span></div>';
+    if (shown.length) h += '<div class="row" style="align-items:center;margin:0 0 10px">' + waButton(todayText(shown), '&#x1F4AC; Share pending list', 'small') +
+      '<span class="muted" style="font-size:12px">' + shown.length + ' bike' + (shown.length > 1 ? 's' : '') + ' as shown</span></div>';
     if (!shown.length) h += '<div class="empty">Nothing pending here.</div>';
     if (nHot && S.pendingView !== 'cards') h += '<div class="legend"><span class="sw urg"></span>Urgent / late / today <span class="sw due"></span>Tomorrow</div>';
     var groups = [], byTo = {};
@@ -1622,7 +1624,7 @@ window.CK_BUILD = "2026-12-20T23:15:17.043Z";
     // Branch to branch first, grouped by destination; dealer pick-ups and dealer drops get their own blocks below.
     var groups = [], by = {}, pick = {}, pickO = [], drop = {}, dropO = [];
     items.forEach(function (d) {
-      if (notBranch(d.from) && d.status === 'Scheduled') { if (!pick[d.from]) { pick[d.from] = []; pickO.push(d.from); } pick[d.from].push(d); }
+      if (notBranch(d.from) && (d.status === 'Scheduled' || d.status === 'Pending')) { if (!pick[d.from]) { pick[d.from] = []; pickO.push(d.from); } pick[d.from].push(d); }
       else if (notBranch(d.to)) { if (!drop[d.to]) { drop[d.to] = []; dropO.push(d.to); } drop[d.to].push(d); }
       else { if (!by[d.to]) { by[d.to] = []; groups.push(d.to); } by[d.to].push(d); }
     });
@@ -2521,7 +2523,7 @@ window.CK_BUILD = "2026-12-20T23:15:17.043Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '62';
+  var APP_VERSION = '63';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
