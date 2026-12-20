@@ -310,7 +310,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-20T23:02:54.559Z";
+window.CK_BUILD = "2026-12-20T23:15:17.043Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -1587,25 +1587,32 @@ window.CK_BUILD = "2026-12-20T23:02:54.559Z";
   var WA_EMOJI = { SMY: '\uD83C\uDF37', RC: '\uD83C\uDF39', KRR: '\uD83D\uDEF5', TPP: '\uD83D\uDEF4', MFS: '\uD83C\uDFCD\uFE0F',
     HQ: '\uD83C\uDFE2', SBG: '\uD83C\uDF3B', PP: '\uD83C\uDF34', PUJ: '\uD83C\uDF3C', DKL: '\uD83C\uDF40', TBC: '\u2753' };
   function waEmoji(place) { return WA_EMOJI[place] || (dealerOf(place) ? '\uD83C\uDFEA' : '\uD83D\uDCCD'); }
+  /** Remark for WhatsApp: long chassis / engine numbers dropped (the line already has the short chassis), then kept short. */
+  function waRemark(d) {
+    var parts = String(d.remark || '').split(/\s*(?:[\/|;\n]|,(?=\s*(?:chas|cas|eng|enj|no\.?\s*e)))\s*/i).filter(function (x) {
+      return x && !/^(chassis|chasis|casis|frame|engine|enjin|eng|no\.?\s*(enjin|engine|casis|chassis))\b/i.test(x.trim());
+    });
+    var rem = parts.join(' / ').replace(/\s+/g, ' ').trim();
+    return rem.length > 40 ? rem.slice(0, 38) + '\u2026' : rem;
+  }
   /** One line per bike: request date, model, colour, *C:chassis FROM*, (lorry), (remark). */
   function waLine(d) {
-    var rem = String(d.remark || '').replace(/\s+/g, ' ').trim();
-    if (rem.length > 40) rem = rem.slice(0, 38) + '\u2026';
+    var rem = waRemark(d);
     return (shortDate(d.dateAdded) + ' ' + d.model + ' ' + d.color).replace(/\s+/g, ' ').trim().toUpperCase() +
       ' *' + (d.plate ? 'P:' : 'C:') + d.chassis + ' ' + d.from + '*' +
       (d.status === 'In Transit' ? ' (lorry)' : '') + (thenTo(d) ? ' (then ' + thenTo(d) + ')' : '') + (d.urgent ? ' \u26A1' : '') +
       (rem ? ' (' + rem + ')' : '');
   }
   function notBranch(p) { return !!p && p !== 'TBC' && !isOurBranch(p); }   // a dealer or other outside place
-  /** Dealer / outside place block: name, address, contact, Maps link, then its bikes with the full remark (DO no. etc.). */
+  /** Dealer / outside place block: name, address, contact, Maps link, then its bikes, one short line each. */
   function outsideBlock(title, place, list, other) {
     var L = ['', '\uD83C\uDFEA *' + title + ' \u2013 ' + place + '*'];
     L = L.concat(placeText(place, ''));
     list.forEach(function (d) {
-      var rem = String(d.remark || '').replace(/\s+/g, ' ').trim();
+      var rem = waRemark(d);
       L.push((shortDate(d.dateAdded) + ' ' + d.model + ' ' + d.color).replace(/\s+/g, ' ').trim().toUpperCase() +
-        ' *' + (d.plate ? 'P:' : 'C:') + d.chassis + ' ' + other(d) + '*' + (d.status === 'In Transit' ? ' (lorry)' : '') + (d.urgent ? ' \u26A1' : ''));
-      if (rem) L.push('   \uD83D\uDCDD ' + rem);
+        ' *' + (d.plate ? 'P:' : 'C:') + d.chassis + ' ' + other(d) + '*' + (d.status === 'In Transit' ? ' (lorry)' : '') + (d.urgent ? ' \u26A1' : '') +
+        (rem ? ' (' + rem + ')' : ''));
     });
     return L;
   }
@@ -2514,7 +2521,7 @@ window.CK_BUILD = "2026-12-20T23:02:54.559Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '61';
+  var APP_VERSION = '62';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
