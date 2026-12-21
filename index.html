@@ -320,7 +320,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-21T02:45:18.765Z";
+window.CK_BUILD = "2026-12-21T03:45:00.428Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -1651,6 +1651,19 @@ window.CK_BUILD = "2026-12-21T02:45:18.765Z";
     return L.join('\n');
   }
   function waHref(text) { return 'https://wa.me/?text=' + encodeURIComponent(text); }
+  /** Phones: open the share menu so the user picks WhatsApp or WhatsApp Business (a wa.me link always opens the phone's default one). */
+  function isPhone() { return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1); }
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('a.wa');
+    if (!a || !navigator.share || !isPhone()) return;   // computer: the normal WhatsApp link
+    e.preventDefault();
+    var href = a.href;
+    var plain = function (err) {
+      if (err && (err.name === 'AbortError' || err.name === 'InvalidStateError')) return;   // closed the menu, or it is already open
+      if (!window.open(href, '_blank')) location.href = href;
+    };
+    try { navigator.share({ text: decodeURIComponent(href.split('?text=')[1] || '') }).catch(plain); } catch (err) { plain(err); }
+  });
   function waButton(text, label, cls) {
     return '<a class="btn wa' + (cls ? ' ' + cls : '') + '" href="' + esc(waHref(text)) + '" target="_blank" rel="noopener">' + (label || '&#x1F4AC; WhatsApp') + '</a>';
   }
@@ -2627,7 +2640,7 @@ window.CK_BUILD = "2026-12-21T02:45:18.765Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '68';
+  var APP_VERSION = '69';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
