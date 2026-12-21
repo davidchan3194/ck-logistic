@@ -274,6 +274,8 @@
   .ptable.scan input[type=checkbox] { width: auto; margin-top: 8px; }
   .ptable.scan .scCh { width: 6.5em; } .ptable.scan .scCo { width: 6.5em; }
   .ptable.scan .vin { font-size: 10.5px; margin-top: 2px; }
+  .ptable.scan input.guess { border-color: #e0a800; background: #fff8dc; }
+  .scnote { font-size: 13px; background: #fff8dc; border: 1px solid #e0a800; border-radius: 8px; padding: 8px 10px; color: #5c4700; }
   .ptable.scan input.bad { border-color: var(--bad, #c62828); background: #fff3f3; }
   ul.scanerr { padding-left: 18px; font-size: 13px; }
 </style>
@@ -318,7 +320,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-20T23:55:48.730Z";
+window.CK_BUILD = "2026-12-21T01:50:14.421Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -1918,12 +1920,13 @@ window.CK_BUILD = "2026-12-20T23:55:48.730Z";
     var rows = bikes.map(function (b, i) {
       return '<tr><td><input type="checkbox" class="scTick" data-i="' + i + '" checked></td>' +
         '<td><input class="scCh" data-i="' + i + '" value="' + esc(b.chassis) + '" maxlength="6"><div class="muted vin">' + esc(b.vin) + '</div></td>' +
-        '<td><input class="scMo" data-i="' + i + '" value="' + esc(b.model) + '" maxlength="40" autocapitalize="characters"></td>' +
-        '<td><input class="scCo" data-i="' + i + '" value="' + esc(b.color) + '" maxlength="40" autocapitalize="characters"></td></tr>';
+        '<td><input class="scMo' + (b.modelGuess || !b.model ? ' guess' : '') + '" data-i="' + i + '" value="' + esc(b.model) + '" maxlength="40" autocapitalize="characters"></td>' +
+        '<td><input class="scCo' + (b.colorGuess || !b.color ? ' guess' : '') + '" data-i="' + i + '" value="' + esc(b.color) + '" maxlength="40" autocapitalize="characters"></td></tr>';
     }).join('');
     var nb = bikes.length + (bikes.length > 1 ? ' bikes' : ' bike');
     openModal('<h3>' + nb + ' found' + (r.doNo ? ' · ' + esc(r.doNo) : '') + '</h3>' +
       '<p class="muted" style="font-size:13px">Check each line against the paper. Untick any bike you do not want.</p>' +
+      (bikes.some(function (b) { return b.modelGuess || b.colorGuess || !b.model || !b.color; }) ? '<p class="scnote">Yellow boxes: the app is not sure, or could not read it. Check or fill these in.</p>' : '') +
       placeField('scFrom', 'From (supplier)', r.supplier || '', 'from') +
       (r.suppliers && r.suppliers.length > 1 ? '<p class="muted" style="font-size:12px;margin:2px 0 0">Could be: ' + esc(r.suppliers.join(', ')) + '</p>' : '') +
       placeField('scTo', 'To', 'HQ', 'to') +
@@ -2613,7 +2616,7 @@ window.CK_BUILD = "2026-12-20T23:55:48.730Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '64';
+  var APP_VERSION = '65';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
