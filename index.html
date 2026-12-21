@@ -320,7 +320,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-21T15:49:22.446Z";
+window.CK_BUILD = "2026-12-21T16:18:21.937Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -406,7 +406,7 @@ window.CK_BUILD = "2026-12-21T15:49:22.446Z";
   function isRole() { for (var i = 0; i < arguments.length; i++) if (S.user && S.user.role === arguments[i]) return true; return false; }
 
   /* ---------------- Server calls ---------------- */
-  var READS = ['bootstrap', 'history', 'stats', 'getImage', 'listUsers', 'markNoticesRead', 'testPush', 'scanDoc'];
+  var READS = ['bootstrap', 'history', 'stats', 'getImage', 'listUsers', 'markNoticesRead', 'testPush', 'scanDoc', 'suggestTrips'];
   S.writeSeq = 0;
   S.inflight = 0; S.lastWriteDone = 0;
   function call(action, payload, quiet) {
@@ -780,6 +780,7 @@ window.CK_BUILD = "2026-12-21T15:49:22.446Z";
     var h = '<div class="toolbar"><div class="grow"><b>' + list.length + '</b> waiting for delivery</div>';
     if (isRole('Admin', 'Sub Admin', 'Salesman', 'Branch Manager')) h += '<button class="btn small" id="scanBtn" title="Add bikes from a DO or invoice">&#x1F4C4; From DO</button> <button class="btn primary small" id="newBtn">+ New</button>';
     h += '</div>';
+    if (isMgr() && list.length) h += '<button class="btn block" id="planBtn" style="margin:0 0 10px">&#x2728; Suggest trips</button>';
     h += receiveBanner() + arriveBanner() + bmChips;
     if (isRole('Salesman', 'Admin', 'Sub Admin')) h += '<div class="chips"><span class="chip ' + (S.mineOnly ? 'on' : '') + '" id="mineChip">Only mine</span></div>';
     h += '<div class="chips"><span class="chip ' + (S.pendingFilter === 'ALL' ? 'on' : '') + '" data-f="ALL">All (' + list.length + ')</span>' +
@@ -2595,7 +2596,7 @@ window.CK_BUILD = "2026-12-21T15:49:22.446Z";
     if (!vs.length) h += '<p class="muted" style="font-size:13px">No vehicles yet. Add your lorries and vans; drivers then pick one when starting a trip.</p>';
     vs.forEach(function (v) {
       h += '<div class="card"><div class="main"><div class="title">' + esc(v.plate) + '</div><div class="sub">' + esc(v.type || 'Vehicle') +
-        (v.capacity ? ' · carries ' + v.capacity + ' bikes' : '') + '</div></div><button class="btn small" data-veh="' + esc(v.plate) + '">Edit</button></div>';
+        (v.capacity ? ' · carries ' + v.capacity + ' bikes' : '') + (v.base ? ' · base ' + esc(v.base) : '') + (v.driver ? ' · ' + esc(personName(v.driver)) : '') + '</div></div><button class="btn small" data-veh="' + esc(v.plate) + '">Edit</button></div>';
     });
     return h + '<button class="btn block" id="vehAdd">+ Add vehicle</button>';
   }
@@ -2605,11 +2606,105 @@ window.CK_BUILD = "2026-12-21T15:49:22.446Z";
       '<label>Plate number<input id="vPlate" autocapitalize="characters" value="' + esc(v.plate || '') + '"' + (isNew ? '' : ' disabled') + ' placeholder="e.g. WXY1234"></label>' +
       '<div class="row"><label>Type<select id="vType">' + opts(['Lorry', 'Van', 'Pickup', 'Other'], v.type || 'Lorry') + '</select></label>' +
       '<label>Carries (bikes)<input id="vCap" inputmode="numeric" value="' + esc(v.capacity || '') + '" placeholder="e.g. 8"></label></div>' +
+      '<div class="row"><label>Base (starts and ends here)<select id="vBase">' + opts(S.lists.branches.filter(isOurBranch), v.base || '', 'Choose branch') + '</select></label>' +
+      '<label>Usual driver<select id="vDriver">' + opts(driverChoices(), v.driver || '', 'Choose driver') + '</select></label></div>' +
       (isNew ? '' : '<label><input type="checkbox" id="vActive" style="width:auto" checked> In use (untick to retire it)</label>') +
       '<div class="foot"><button class="btn" data-close>Close</button><button class="btn primary" id="vSave">Save</button></div>');
     $('vSave').onclick = function () {
-      call('saveVehicle', { plate: $('vPlate').value, type: $('vType').value, capacity: $('vCap').value.trim(), active: $('vActive') ? $('vActive').checked : true })
+      call('saveVehicle', { plate: $('vPlate').value, type: $('vType').value, capacity: $('vCap').value.trim(), base: $('vBase').value, driver: $('vDriver').value, active: $('vActive') ? $('vActive').checked : true })
         .then(function () { closeModal(); toast('Vehicle saved'); afterWrite(); });
+    };
+  }
+  /* ---- Suggest trips (Admin / Sub Admin): the server works out the routes (Plan.js); nothing changes until Confirm ---- */
+  function planForm(q) {
+    openModal('<h3>&#x2728; Suggest trips</h3><p id="plMsg" class="muted">Working out the routes…</p><div class="foot"><button class="btn" data-close>Close</button></div>');
+    var mine = S.planRun = (S.planRun || 0) + 1, tries = 0;
+    var gone = function () { return mine !== S.planRun || !$('plMsg'); };   // closed, or another one was started
+    var ask = function () {
+      call('suggestTrips', { lorries: q.lorries, exclude: q.exclude, noLookup: tries >= 12 }, true).then(function (r) {
+        if (gone()) return;
+        if (r.more) { tries++; $('plMsg').textContent = 'Getting road distances from Google Maps (first time only)… ' + r.more + ' left.'; return ask(); }
+        planShow(r, q);
+      }).catch(function (e) { if (!gone()) $('plMsg').textContent = (e && e.message) || 'Could not make a suggestion. Try again.'; });
+    };
+    ask();
+  }
+  function planBikeText(b) { return '<b>' + esc(b.chassis) + '</b> ' + esc(b.model + ' ' + b.color); }
+  function planShare(t, day) {
+    var m = day.split('-'), L = ['*' + m[2] + '/' + m[1] + '/' + m[0] + ' · ' + t.plate + ' · ' + t.driverName + '*'];
+    t.stops.forEach(function (s, i) {
+      var last = i === t.stops.length - 1;
+      if (last && !s.drop.length) { L.push('', s.arrive + ' Back at ' + s.place); return; }
+      L.push('', '*' + (i ? i + '. ' : 'START ') + s.place + '* ' + s.arrive);
+      s.drop.forEach(function (b) { L.push('\u2B07\uFE0F Drop ' + b.model + ' ' + b.color + ' *' + b.chassis + '*'); });
+      s.pick.forEach(function (b) { L.push('\u2B06\uFE0F Load ' + b.model + ' ' + b.color + ' *' + b.chassis + '* \u2192 ' + b.to); });
+    });
+    L.push('', '_Times are estimates_');
+    return L.join('\n');
+  }
+  function planShow(r, q) {
+    var out = {};   // unticked bikes
+    (q.exclude || []).forEach(function (id) { out[id] = 1; });
+    var total = r.trips.reduce(function (n, t) { return n + t.bikes; }, 0);
+    var h = '<h3>&#x2728; Suggested trips · ' + (r.tomorrow ? 'tomorrow ' : 'today ') + esc(shortDate(r.day)) + '</h3>' +
+      '<div class="hubbox">' + r.lorries.map(function (x) {
+        return '<div style="margin:4px 0 8px"><label class="urgbox" style="margin:0"><input type="checkbox" class="plOn" data-p="' + esc(x.plate) + '" style="width:auto"' + (x.on ? ' checked' : '') + '> ' + esc(x.plate) +
+          '<span class="muted" style="font-weight:400;font-size:12px">&nbsp;' + (x.base ? 'base ' + esc(x.base) : '') + (x.capacity ? ' · ' + x.capacity + ' bikes' : '') + '</span></label>' +
+          '<select class="plDrv" data-p="' + esc(x.plate) + '" aria-label="Driver of ' + esc(x.plate) + '">' + opts(driverChoices(), x.driver, 'Choose driver') + '</select>' +
+          (x.problem ? '<div style="color:#b91c1c;font-size:12.5px">' + esc(x.problem) + '</div>' : '') + '</div>';
+      }).join('') + '<button class="btn small" id="plAgain">Make again</button></div>';
+    if (!r.trips.length) h += '<p class="muted">Tick at least one lorry and fix what is shown in red, then tap Make again.</p>';
+    r.trips.forEach(function (t, n) {
+      h += '<h2 style="margin-top:16px">&#x1F69A; ' + esc(t.plate) + ' · ' + esc(t.driverName) + '</h2>';
+      if (!t.stops.length) { h += '<p class="muted">No bikes for this lorry.</p>'; return; }
+      h += '<p style="margin:0 0 6px;font-size:13px"><b>' + t.bikes + '</b> bike' + (t.bikes > 1 ? 's' : '') + ' · about <b>' + t.km + ' km</b> · back about <b>' + esc(t.end) + '</b>' + (t.trips > 1 ? ' · ' + t.trips + ' loads' : '') + '</p>' +
+        (t.late ? '<div class="warnbox" style="margin:0 0 8px">&#x26A0; Back after 5pm because of urgent or already planned bikes. Evening jam is likely.</div>' : '');
+      t.stops.forEach(function (s, i) {
+        var last = i === t.stops.length - 1;
+        h += '<div style="border-left:3px solid #ddd6fe;padding:2px 0 8px 12px;margin-left:8px"><div>' + (i && !(last && !s.drop.length) ? '<span class="stopno">' + i + '</span> ' : '') +
+          '<b>' + (i === 0 ? 'Start ' : last && !s.drop.length ? 'Back at ' : '') + esc(s.place) + '</b> <span class="muted" style="font-size:12px">' + esc(s.arrive) + (last ? '' : ' · ' + s.load + ' of ' + t.capacity + ' on the lorry after this') + '</span></div>';
+        s.drop.forEach(function (b) {
+          h += '<label style="display:flex;gap:8px;align-items:center;margin:4px 0;font-weight:400;font-size:13px">' +
+            (b.status === 'Pending' ? '<input type="checkbox" class="plB" value="' + esc(b.id) + '" style="width:auto" checked>' : '<span class="tag via">' + (b.status === 'In Transit' ? 'on lorry' : 'planned') + '</span>') +
+            '<span>&#x2B07; Drop ' + planBikeText(b) + (b.urgent ? ' <b style="color:#b91c1c">URGENT</b>' : '') + ' <span class="muted">from ' + esc(b.from) + '</span></span></label>';
+        });
+        s.pick.forEach(function (b) { h += '<div style="margin:4px 0;font-size:13px">&#x2B06; Load ' + planBikeText(b) + ' <span class="muted">to ' + esc(b.to) + '</span></div>'; });
+        if (s.lunch) h += '<div class="muted" style="font-size:12px">&#x1F37D; Lunch, 1 hour</div>';
+        h += '</div>';
+      });
+      h += waButton(planShare(t, r.day), '&#x1F4AC; Send route to ' + esc(t.driverName), 'small');
+    });
+    if (r.left.length) h += '<h2 style="margin-top:16px">Not included <span class="count">(' + r.left.length + ')</span></h2><div class="bulklist" style="max-height:none">' + r.left.map(function (b) {
+      return '<div>' + planBikeText(b) + ' <span class="muted">' + esc(b.from) + ' → ' + esc(b.to) + '</span><br><span style="color:#92400e">' + esc(b.why) + '</span></div>';
+    }).join('') + '</div>';
+    r.notes.forEach(function (x) { h += '<p class="muted" style="font-size:12px;margin:6px 0 0">' + esc(x) + '</p>'; });
+    if (r.trips.length) h += '<p class="muted" style="font-size:12px;margin:8px 0 0">Times are estimates: road distance, 5 min to load and 3 min to unload each bike, 10 min per stop. Traffic is not counted.</p>';
+    h += '<div class="foot"><button class="btn" data-close>Close</button>' + (total ? '<button class="btn primary" id="plGo">Confirm plan</button>' : '') + '</div>';
+    openModal(h);
+    var settings = function () {
+      return r.lorries.map(function (x) {
+        var on = document.querySelector('.plOn[data-p="' + x.plate + '"]'), dr = document.querySelector('.plDrv[data-p="' + x.plate + '"]');
+        return { plate: x.plate, on: on.checked, driver: dr.value };
+      });
+    };
+    var changed = function () { if ($('plGo')) { $('plGo').disabled = true; $('plGo').textContent = 'Tap Make again first'; } };
+    [].forEach.call(document.querySelectorAll('.plOn,.plDrv'), function (x) { x.onchange = changed; });
+    [].forEach.call(document.querySelectorAll('.plB'), function (x) { x.onchange = function () { if (x.checked) delete out[x.value]; else out[x.value] = 1; }; });
+    $('plAgain').onclick = function () { planForm({ lorries: settings(), exclude: Object.keys(out) }); };
+    if ($('plGo')) $('plGo').onclick = function () {
+      var trips = r.trips.map(function (t) {
+        var o = { plate: t.plate, driver: t.driver, ids: [], stops: {}, routes: {} };
+        t.stops.forEach(function (s, i) { s.drop.forEach(function (b) {
+          if (b.status === 'In Transit' || out[b.id]) return;
+          o.ids.push(b.id); o.stops[b.id] = String(i); o.routes[b.id] = b.from + '>' + b.to;
+        }); });
+        return o;
+      }).filter(function (o) { return o.ids.length; });
+      if (!trips.length) { toast('No bikes ticked.', true); return; }
+      $('plGo').disabled = true;
+      call('applyTrips', { day: r.day, trips: trips }).then(function (x) {
+        closeModal(); toast(x.count + (x.count > 1 ? ' bikes' : ' bike') + ' planned for ' + (x.tomorrow ? 'tomorrow' : 'today')); S.selected = {}; afterWrite();
+      }).catch(function () { if ($('plGo')) $('plGo').disabled = false; });
     };
   }
   /** Start trip: pick the vehicle when any are listed (remembered on this phone). */
@@ -2702,6 +2797,7 @@ window.CK_BUILD = "2026-12-21T15:49:22.446Z";
     if (t.id === 'qRetry') { t.textContent = 'Sending…'; return flushQueue(); }
     if (t.id === 'newBtn') return deliveryForm();
     if (t.id === 'scanBtn') return scanForm();
+    if (t.id === 'planBtn') return planForm({});
     if (t.id === 'schedBtn') return scheduleForm();
     if (t.id === 'hGo') return searchHistory();
     if (t.id === 'mineChip') { S.mineOnly = !S.mineOnly; return renderPending(); }
@@ -2804,7 +2900,7 @@ window.CK_BUILD = "2026-12-21T15:49:22.446Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '82';
+  var APP_VERSION = '83';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
