@@ -320,7 +320,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-21T04:51:30.108Z";
+window.CK_BUILD = "2026-12-21T05:14:23.922Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -1297,13 +1297,13 @@ window.CK_BUILD = "2026-12-21T04:51:30.108Z";
     var a = '<button class="btn ok small" data-act="deliver" data-id="' + esc(d.id) + '">Deliver with proof</button>' +
       '<button class="btn small" data-act="hold" data-id="' + esc(d.id) + '">' + (d.heldAt ? 'Kept where?' : 'Hold overnight') + '</button>';
     if (d.to === 'TBC' && mayChooseDest(d)) a = '<button class="btn small primary" data-act="dest" data-id="' + esc(d.id) + '">Set destination</button>' + a;
-    if (isMgr()) a += '<button class="btn small" data-act="driver" data-id="' + esc(d.id) + '">Change driver</button>';
+    if (isMgr()) a += (d.to === 'TBC' ? '' : '<button class="btn small" data-act="dest" data-id="' + esc(d.id) + '">Change destination</button>') + '<button class="btn small" data-act="driver" data-id="' + esc(d.id) + '">Change driver</button>';
     return a;
   }
   function schedActions(d) {
     var a = '<button class="btn small" data-act="deliver" data-id="' + esc(d.id) + '">Deliver with proof</button>';
     if (d.to === 'TBC' && mayChooseDest(d)) a = '<button class="btn small primary" data-act="dest" data-id="' + esc(d.id) + '">Set destination</button>' + a;
-    if (isMgr()) a += '<button class="btn small" data-act="driver" data-id="' + esc(d.id) + '">Change driver</button>' +
+    if (isMgr()) a += (d.to === 'TBC' ? '' : '<button class="btn small" data-act="dest" data-id="' + esc(d.id) + '">Change destination</button>') + '<button class="btn small" data-act="driver" data-id="' + esc(d.id) + '">Change driver</button>' +
       '<button class="btn small danger" data-act="unschedule" data-id="' + esc(d.id) + '">Remove from today</button>';
     return a;
   }
@@ -1674,13 +1674,17 @@ window.CK_BUILD = "2026-12-21T04:51:30.108Z";
     return isMgr() || (isRole('Branch Manager') && inMyBranches(d)) || d.salesman === S.user.email || (isRole('Driver') && d.driver === S.user.email);
   }
   function destForm(d) {
-    openModal('<h3>Set destination</h3><p>' + esc(d.model + ' ' + d.color + ' · ' + d.chassis + ' · from ' + d.from) + '</p>' +
-      placeField('dTo', 'Where does this bike go?', d.to === 'TBC' ? '' : d.to, 'dest') +
+    var old = d.to === 'TBC' ? '' : (thenTo(d) || d.to);
+    openModal('<h3>' + (old ? 'Change' : 'Set') + ' destination</h3><p>' + esc(d.model + ' ' + d.color + ' · ' + d.chassis + ' · from ' + d.from) + '</p>' +
+      (old ? '<p>Now going to <b>' + esc(old) + '</b>' + (thenTo(d) ? ', stopping at ' + esc(d.to) + ' first. The stop is removed: the bike goes straight to the new place.' : '.') + '</p>' : '') +
+      placeField('dTo', old ? 'New destination' : 'Where does this bike go?', '', 'dest') +
+      (old && d.driver && d.driver !== S.user.email ? '<p class="muted" style="font-size:12px">' + esc(personName(d.driver)) + ' gets a notification.</p>' : '') +
       '<div class="foot"><button class="btn" data-close>Back</button><button class="btn primary" id="dGo">Save</button></div>');
     wirePlace('dTo', 'dest', function () { return d.from; });
     $('dGo').onclick = function () {
       var to = $('dTo').value;
       if (!to) { toast('Choose where it goes: a branch or a dealer.', true); return; }
+      if (to === d.to && !thenTo(d)) { toast('This bike is already going to ' + to + '.', true); return; }
       closeModal();
       call('setDestination', { id: d.id, to: to }).then(function () { toast('Destination set: ' + to); afterWrite(); });
     };
@@ -2644,7 +2648,7 @@ window.CK_BUILD = "2026-12-21T04:51:30.108Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '70';
+  var APP_VERSION = '71';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
