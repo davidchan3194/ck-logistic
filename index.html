@@ -320,7 +320,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-21T02:09:36.298Z";
+window.CK_BUILD = "2026-12-21T02:45:18.765Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -986,7 +986,7 @@ window.CK_BUILD = "2026-12-21T02:09:36.298Z";
     var h = '';
     if (!items.length) h = loading ? '<p class="muted">Searching…</p>' : '<p class="muted">Nothing found' + (failed ? ' (no connection for older records)' : '') + '.</p>';
     keys.slice(0, 30).forEach(function (c) {
-      var g = groups[c].sort(function (a, b) { return (a.dateAdded || '').localeCompare(b.dateAdded || '') || (a.deliveredAt || '').localeCompare(b.deliveredAt || ''); });
+      var g = groups[c].sort(function (a, b) { return (a.dateAdded || '').localeCompare(b.dateAdded || '') || (a.deliveredAt || '9').localeCompare(b.deliveredAt || '9'); });   // not delivered yet = last
       var f = g[0];
       h += '<div class="sgrp"><div class="sh"><b class="mono">' + esc(f.chassis) + '</b>' + idTag(f) + ' ' + esc(f.model + ' ' + f.color) + (g.length > 1 ? ' <span class="muted">· ' + g.length + ' trips</span>' : '') + '</div>';
       g.forEach(function (x) {
@@ -1601,11 +1601,14 @@ window.CK_BUILD = "2026-12-21T02:09:36.298Z";
   function waEmoji(place) { return WA_EMOJI[place] || (dealerOf(place) ? '\uD83C\uDFEA' : '\uD83D\uDCCD'); }
   /** Remark for WhatsApp: long chassis / engine numbers dropped (the line already has the short chassis), then kept short. */
   function waRemark(d) {
-    var parts = String(d.remark || '').split(/\s*(?:[\/|;\n]|,(?=\s*(?:chas|cas|eng|enj|no\.?\s*e)))\s*/i).filter(function (x) {
+    // "Next leg: came SBG → TPP | note" becomes "from SBG, note": the line already shows where the bike is now.
+    var came = '', txt = String(d.remark || '').replace(/Next leg: came ([^|]*?) \u2192 [^|]*(?:\||$)\s*/g, function (m, from) { came = from; return ''; });
+    var parts = txt.split(/\s*(?:[\/|;\n]|,(?=\s*(?:chas|cas|eng|enj|no\.?\s*e)))\s*/i).filter(function (x) {
       return x && !/^(chassis|chasis|casis|frame|engine|enjin|eng|no\.?\s*(enjin|engine|casis|chassis))\b/i.test(x.trim());
     });
     var rem = parts.join(' / ').replace(/\s+/g, ' ').trim();
-    return rem.length > 40 ? rem.slice(0, 38) + '\u2026' : rem;
+    if (rem.length > 40) rem = rem.slice(0, 38) + '\u2026';
+    return came ? 'from ' + came + (rem ? ', ' + rem : '') : rem;
   }
   /** One line per bike: request date, model, colour, *C:chassis FROM*, (lorry), (remark). */
   function waLine(d) {
@@ -2624,7 +2627,7 @@ window.CK_BUILD = "2026-12-21T02:09:36.298Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '67';
+  var APP_VERSION = '68';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
