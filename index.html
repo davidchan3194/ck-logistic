@@ -320,7 +320,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-21T21:57:54.843Z";
+window.CK_BUILD = "2026-12-21T22:10:38.619Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -1744,7 +1744,7 @@ window.CK_BUILD = "2026-12-21T21:57:54.843Z";
   function notBranch(p) { return !!p && p !== 'TBC' && !isOurBranch(p); }   // a dealer or other outside place
   /** Dealer / outside place block: name, address, contact, Maps link, then its bikes, one short line each. */
   function outsideBlock(title, place, list, other) {
-    var L = ['', '\uD83C\uDFEA *' + title + ' \u2013 ' + place + '*'];
+    var L = ['', '\uD83C\uDFEA *' + title + ' \u2013 ' + place + '* (' + list.length + ')'];
     L = L.concat(placeText(place, ''));
     list.forEach(function (d) {
       var rem = waRemark(d);
@@ -1765,7 +1765,7 @@ window.CK_BUILD = "2026-12-21T21:57:54.843Z";
       else { if (!by[d.to]) { by[d.to] = []; groups.push(d.to); } by[d.to].push(d); }
     });
     groups.forEach(function (g) {
-      L.push(''); L.push(waEmoji(g) + ' *' + g + '*');
+      L.push(''); L.push(waEmoji(g) + ' *' + g + '* (' + by[g].length + ')');
       by[g].forEach(function (d) { L.push(waLine(d)); });
     });
     if (pickO.length || dropO.length) { L.push(''); L.push('\u2501'.repeat(12)); }
@@ -2644,7 +2644,7 @@ window.CK_BUILD = "2026-12-21T21:57:54.843Z";
     t.stops.forEach(function (s, i) {
       var last = i === t.stops.length - 1;
       if (last && !s.drop.length) { L.push('', s.arrive + ' Back at ' + s.place); return; }
-      L.push('', '*' + (i ? i + '. ' : 'START ') + s.place + '* ' + s.arrive);
+      L.push('', '*' + (i ? i + '. ' : 'START ') + s.place + '* ' + s.arrive + ' (' + [s.drop.length && 'drop ' + s.drop.length, s.pick.length && 'load ' + s.pick.length].filter(Boolean).join(', ') + ')');
       s.drop.forEach(function (b) { L.push('\u2B07\uFE0F Drop ' + b.model + ' ' + b.color + ' *' + b.chassis + '*' + planAt(s, b.to)); });
       s.pick.forEach(function (b) { L.push('\u2B06\uFE0F Load ' + b.model + ' ' + b.color + ' *' + b.chassis + '*' + planAt(s, b.from) + ' \u2192 ' + b.to); });
     });
@@ -2909,7 +2909,7 @@ window.CK_BUILD = "2026-12-21T21:57:54.843Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '85';
+  var APP_VERSION = '86';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
