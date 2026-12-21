@@ -320,7 +320,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-21T14:03:11.147Z";
+window.CK_BUILD = "2026-12-21T15:14:40.254Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -890,6 +890,35 @@ window.CK_BUILD = "2026-12-21T14:03:11.147Z";
     var k = chKey(d.chassis); if (!k) return [];
     var ok = function (a, b) { return (' ' + (a.dupOk || '') + ' ').indexOf(' ' + b.id + ' ') >= 0; };
     return S.deliveries.filter(function (x) { return x.id !== d.id && isOpen(x) && chKey(x.chassis) === k && !ok(d, x) && !ok(x, d); });
+  }
+  /** Other requests for this bike that can start from the place it is delivered to now ("Send it on"). skip = ids delivered together. */
+  function sendOnChoices(d, skip) {
+    if (!isOpen(d) || !isOurBranch(d.to) || thenTo(d)) return [];
+    var k = chKey(d.chassis); if (!k) return [];
+    var ok = function (a, b) { return (' ' + (a.dupOk || '') + ' ').indexOf(' ' + b.id + ' ') >= 0; };
+    return S.deliveries.filter(function (x) {
+      return x.id !== d.id && (skip || []).indexOf(x.id) < 0 && (x.status === 'Pending' || x.status === 'Scheduled') && chKey(x.chassis) === k &&
+        x.from !== d.to && (x.finalTo || x.to) !== d.to && !ok(d, x) && !ok(x, d);
+    });
+  }
+  /** The question in the delivery forms. Ticked when the model looks the same; only the first one, as a bike goes on to one place. */
+  function sendOnBox(items) {
+    var ids = items.map(function (d) { return d.id; }), h = '';
+    items.forEach(function (d) {
+      var on = false;
+      sendOnChoices(d, ids).forEach(function (x) {
+        var tick = !on && sameModel(d.model, x.model); if (tick) on = true;
+        var dest = x.finalTo || x.to;
+        h += '<div style="margin-top:8px"><b>' + esc(d.chassis) + '</b> is also requested ' + (dest === 'TBC' ? 'with no destination yet (TBC)' : 'for <b>' + esc(dest) + '</b>') +
+          ' <span class="muted">(' + esc(x.model + ' ' + x.color) + ', from ' + esc(x.from) + ', by ' + esc(personName(x.salesman)) + ')</span>' +
+          '<label class="urgbox" style="margin:4px 0 0"><input type="checkbox" class="sendon" value="' + esc(x.id) + '"' + (tick ? ' checked' : '') + ' style="width:auto"> Same bike, send it on: ' + esc(d.to) + ' → ' + esc(dest) + '</label></div>';
+      });
+    });
+    return h ? '<div class="warnbox" id="sendOnBox">&#x1F501; <b>Another request for the same number</b>' + h + '<div class="muted" style="font-size:12px;margin-top:6px">Untick if it is a different bike.</div></div>' : '';
+  }
+  function sendOnPicked() {
+    var b = $('sendOnBox'); if (!b || b.classList.contains('hidden')) return [];
+    return [].map.call(b.querySelectorAll('.sendon:checked'), function (c) { return c.value; });
   }
   function dblTag(d) { return doublesOf(d).length ? '<span class="tag hot">&#x26A0; Double?</span> ' : ''; }
   function doubleBox(d) {
@@ -1863,7 +1892,7 @@ window.CK_BUILD = "2026-12-21T14:03:11.147Z";
         : needHub ? '<p class="muted" style="font-size:13px">' + (one === 'TBC' ? 'These bikes have no destination yet (TBC).' : 'Some of these bikes have no destination yet (TBC).') +
           ' Choose the branch where you leave them all; each gets a new job from there.</p>'
         : '<p>Each bike is recorded as delivered to its own destination (' + esc(places.join(', ')) + '). The same photo and signature are saved for every bike.</p>') +
-      listH +
+      listH + (needHub ? '' : sendOnBox(items)) +
       (branchMode ? '' : '<div class="hubbox">' +
       (!needHub ? '<label class="urgbox" style="margin:0"><input type="checkbox" id="bHubOn" style="width:auto"> ' + hubText + '</label>' : '') +
       '<div id="bHubWrap"' + (!needHub ? ' class="hidden"' : '') + '><label>Branch where they are left<select id="bHub">' + opts(hubs, '', 'Choose branch') + '</select></label></div></div>') +
@@ -1876,7 +1905,7 @@ window.CK_BUILD = "2026-12-21T14:03:11.147Z";
       '<div class="foot"><button class="btn" data-close>Back</button><button class="btn ok" id="bGo">Confirm ' + nb + ' delivered</button></div>');
     var pad = signaturePad($('bSig'));
     $('bClear').onclick = function (e) { e.preventDefault(); pad.clear(); };
-    if ($('bHubOn')) $('bHubOn').onchange = function () { $('bHubWrap').classList.toggle('hidden', !this.checked); };
+    if ($('bHubOn')) $('bHubOn').onchange = function () { $('bHubWrap').classList.toggle('hidden', !this.checked); if ($('sendOnBox')) $('sendOnBox').classList.toggle('hidden', this.checked); };
     $('bPhoto').onchange = function (e) {
       var f = e.target.files[0]; if (!f) return;
       resizeImage(f, 1280, 0.72).then(function (url) { P.photo = url; $('bPrev').src = url; $('bPrev').classList.remove('hidden'); })
@@ -1896,7 +1925,7 @@ window.CK_BUILD = "2026-12-21T14:03:11.147Z";
       var item = {
         id: 'bulk' + Date.now(), ids: ids, action: 'deliverMany', savedAt: Date.now(),
         label: nb + ' to ' + (hub || places.join(', ')),
-        payload: { ids: ids, photo: P.photo, signature: pad.toDataURL(), lat: P.lat, lng: P.lng, gpsNote: note, signedAt: Date.now(), dropAt: hub }
+        payload: { ids: ids, sendOn: sendOnPicked(), photo: P.photo, signature: pad.toDataURL(), lat: P.lat, lng: P.lng, gpsNote: note, signedAt: Date.now(), dropAt: hub }
       };
       // Save on the phone first, so nothing is lost if the signal drops, then upload.
       Q.put(item).then(function () {
@@ -1923,7 +1952,7 @@ window.CK_BUILD = "2026-12-21T14:03:11.147Z";
     openModal('<h3>Proof of delivery</h3><p>' + esc(d.model + ' ' + d.color + ' · ' + d.chassis + ' → ' + d.to) +
       (thenTo(d) ? ' <span class="badge via">then → ' + esc(thenTo(d)) + '</span>' : '') + '</p>' +
       (thenTo(d) ? '<p class="muted" style="font-size:12px;margin-top:-6px">After this, a new job ' + esc(d.to) + ' → ' + esc(thenTo(d)) + ' is added to Pending by itself.</p>' : '') +
-      hubBox +
+      sendOnBox([d]) + hubBox +
       '<label>1. Photo of the bike at the branch <span class="muted" style="font-weight:400">(optional)</span></label>' +
       '<label class="btn block" style="margin-top:6px">Take photo<input id="pPhoto" type="file" accept="image/*" capture="environment" class="hidden"></label>' +
       '<img id="pPrev" class="photo-preview hidden" alt="Proof photo preview">' +
@@ -1934,7 +1963,7 @@ window.CK_BUILD = "2026-12-21T14:03:11.147Z";
       '<div class="foot"><button class="btn" data-close>Back</button><button class="btn ok" id="pGo">Confirm delivered</button></div>');
     var pad = signaturePad($('pSig'));
     $('pClear').onclick = function (e) { e.preventDefault(); pad.clear(); };
-    if ($('pHubOn')) $('pHubOn').onchange = function () { $('pHubWrap').classList.toggle('hidden', !this.checked); };
+    if ($('pHubOn')) $('pHubOn').onchange = function () { $('pHubWrap').classList.toggle('hidden', !this.checked); if ($('sendOnBox')) $('sendOnBox').classList.toggle('hidden', this.checked); };
     if ($('pDest')) $('pDest').onclick = function (e) { e.preventDefault(); closeModal(); destForm(d); };
     $('pPhoto').onchange = function (e) {
       var f = e.target.files[0]; if (!f) return;
@@ -1953,7 +1982,7 @@ window.CK_BUILD = "2026-12-21T14:03:11.147Z";
       if (hubOn && !hub) { toast('Choose the interchange branch where you leave the bike.', true); return; }
       var item = {
         id: d.id, label: d.model + ' ' + d.color + ' (' + d.chassis + ') to ' + (hub || d.to), savedAt: Date.now(),
-        payload: { id: d.id, photo: P.photo, signature: pad.toDataURL(), lat: P.lat, lng: P.lng, gpsNote: note, signedAt: Date.now(), dropAt: hub }
+        payload: { id: d.id, sendOn: sendOnPicked(), photo: P.photo, signature: pad.toDataURL(), lat: P.lat, lng: P.lng, gpsNote: note, signedAt: Date.now(), dropAt: hub }
       };
       // Save on the phone first, so nothing is lost if the signal drops, then upload.
       Q.put(item).then(function () {
@@ -2726,7 +2755,7 @@ window.CK_BUILD = "2026-12-21T14:03:11.147Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '79';
+  var APP_VERSION = '80';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
