@@ -4,6 +4,7 @@
  * Requests to Google (the data) are never touched: they go straight to the network.
  */
 var CACHE = 'ck-shell-1';
+var SHARE = 'ck-share';   // holds one file sent from the phone's share menu until the app has read it
 var SHELL = ['./', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', function (e) {
@@ -11,7 +12,7 @@ self.addEventListener('install', function (e) {
 });
 self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (keys) {
-    return Promise.all(keys.filter(function (k) { return k !== CACHE; }).map(function (k) { return caches.delete(k); }));
+    return Promise.all(keys.filter(function (k) { return k !== CACHE && k !== SHARE; }).map(function (k) { return caches.delete(k); }));
   }).then(function () { return self.clients.claim(); }));
 });
 
@@ -24,10 +25,27 @@ function fromNetwork(url) {
     return res;
   });
 }
+/* Android share menu (e.g. a DO in WhatsApp > Share > CK Logistic): the phone posts the file to ./?shared=1.
+ * It is kept on this phone only, then the app opens and From DO reads it. */
+function takeShared(req) {
+  var back = function (how) { return Response.redirect(new URL('./?shared=' + how, self.registration.scope).href, 303); };
+  return req.formData().then(function (fd) {
+    var files = fd.getAll('doc').filter(function (f) { return f && typeof f !== 'string' && f.size; });
+    if (!files.length) return back('none');
+    var f = files[0];
+    return caches.open(SHARE).then(function (c) {
+      return c.put('./shared-file', new Response(f, { headers: {
+        'Content-Type': f.type || 'application/octet-stream', 'X-Name': encodeURIComponent(f.name || ''),
+        'X-Time': String(Date.now()), 'X-Count': String(files.length)
+      } }));
+    }).then(function () { return back('1'); });
+  }).catch(function () { return back('none'); });
+}
 self.addEventListener('fetch', function (e) {
   var req = e.request;
-  if (req.method !== 'GET') return;
   var url = new URL(req.url);
+  if (req.method === 'POST' && url.origin === self.location.origin && url.searchParams.has('shared')) { e.respondWith(takeShared(req)); return; }
+  if (req.method !== 'GET') return;
   if (url.origin !== self.location.origin) return;
   if (isPage(req, url)) {
     // The app's own "is there a newer version?" check must see the real server.
