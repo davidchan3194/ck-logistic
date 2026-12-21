@@ -320,7 +320,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-21T15:30:41.395Z";
+window.CK_BUILD = "2026-12-21T15:49:22.446Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -1401,7 +1401,8 @@ window.CK_BUILD = "2026-12-21T15:30:41.395Z";
   /* Buttons for a Today job, the same in the card and in the details window. */
   function transitActions(d) {
     var a = '<button class="btn ok small" data-act="deliver" data-id="' + esc(d.id) + '">Deliver with proof</button>' +
-      '<button class="btn small" data-act="hold" data-id="' + esc(d.id) + '">' + (d.heldAt ? 'Kept where?' : 'Hold overnight') + '</button>';
+      '<button class="btn small" data-act="hold" data-id="' + esc(d.id) + '">' + (d.heldAt ? 'Kept where?' : 'Hold overnight') + '</button>' +
+      '<button class="btn small" data-act="noload" data-id="' + esc(d.id) + '">Not loaded</button>';
     if (d.to === 'TBC' && mayChooseDest(d)) a = '<button class="btn small primary" data-act="dest" data-id="' + esc(d.id) + '">Set destination</button>' + a;
     if (isMgr()) a += (d.to === 'TBC' ? '' : '<button class="btn small" data-act="dest" data-id="' + esc(d.id) + '">Change destination</button>') + '<button class="btn small" data-act="driver" data-id="' + esc(d.id) + '">Change driver</button>';
     return a;
@@ -1801,6 +1802,32 @@ window.CK_BUILD = "2026-12-21T15:30:41.395Z";
       closeModal();
       call('setDestination', { id: d.id, to: to }).then(function () { toast('Destination set: ' + to); afterWrite(); });
     };
+  }
+  /** Start trip tapped by mistake, or a bike was left behind. Shows every bike of the same trip; this one is ticked. */
+  function notLoadedForm(d) {
+    var trip = S.deliveries.filter(function (x) { return x.status === 'In Transit' && !S.queued[x.id] && (x.id === d.id || (x.driver === d.driver && x.tripStartedAt && x.tripStartedAt === d.tripStartedAt)); });
+    openModal('<h3>Not on the lorry</h3><p class="muted" style="font-size:13px">Start trip was tapped but the bike was not loaded? Tick every bike that is <b>not</b> on the lorry.</p>' +
+      (trip.length > 1 ? '<label class="urgbox" style="margin:0 0 6px"><input type="checkbox" id="nlAll" style="width:auto"> All ' + trip.length + ' bikes of this trip</label>' : '') +
+      trip.map(function (x) {
+        return '<label style="display:flex;gap:10px;align-items:center;margin:8px 0;font-weight:400"><input type="checkbox" class="nl" style="width:auto" value="' + esc(x.id) + '"' + (x.id === d.id ? ' checked' : '') + '>' +
+          '<span><b>' + esc(x.chassis) + '</b> ' + esc(x.model + ' ' + x.color) + ' <span class="muted">' + esc(x.from) + ' → ' + esc(x.to) + '</span></span></label>';
+      }).join('') +
+      '<button class="btn primary block" id="nlSched" style="margin-top:12px">Keep on ' + (isMgr() ? 'the driver\'s' : 'my') + ' list</button>' +
+      '<p class="muted" style="font-size:12px;margin:4px 0 0">Back to Scheduled, same driver and stop. From 4pm it is planned for tomorrow.</p>' +
+      (isMgr() ? '<button class="btn block" id="nlPend" style="margin-top:12px">Back to Pending</button><p class="muted" style="font-size:12px;margin:4px 0 0">Taken off the driver\'s list.</p>' : '') +
+      '<div class="foot"><button class="btn" data-close>Back</button></div>');
+    var boxes = [].slice.call(document.querySelectorAll('#modalBody .nl'));
+    if ($('nlAll')) $('nlAll').onchange = function () { var on = this.checked; boxes.forEach(function (b) { b.checked = on; }); };
+    var send = function (to) {
+      var ids = boxes.filter(function (b) { return b.checked; }).map(function (b) { return b.value; });
+      if (!ids.length) { toast('Tick the bikes that are not on the lorry.', true); return; }
+      closeModal();
+      call('notLoaded', { ids: ids, to: to }).then(function (r) {
+        toast(ids.length + (ids.length > 1 ? ' bikes' : ' bike') + (to === 'PENDING' ? ' back to Pending' : r && r.tomorrow ? ' planned for tomorrow' : ' back to Scheduled')); afterWrite();
+      });
+    };
+    $('nlSched').onclick = function () { send('SCHEDULED'); };
+    if ($('nlPend')) $('nlPend').onclick = function () { send('PENDING'); };
   }
   function holdForm(d) {
     openModal('<h3>Hold overnight</h3><p>' + esc(d.model + ' ' + d.color + ' · ' + d.chassis + ' → ' + d.to) + '</p>' +
@@ -2739,6 +2766,7 @@ window.CK_BUILD = "2026-12-21T15:30:41.395Z";
       if (a === 'cancel') return cancelForm(d);
       if (a === 'deliver') return deliverForm(d);
       if (a === 'hold') return holdForm(d);
+      if (a === 'noload') return notLoadedForm(d);
       if (a === 'notdup') { if (!d) return; call('notDouble', { id: d.id }).then(function () { closeModal(); toast('Marked as not a double.'); afterWrite(); }); return; }
       if (a === 'dest') return destForm(d);
       if (a === 'driver') return driverForm(d);
@@ -2776,7 +2804,7 @@ window.CK_BUILD = "2026-12-21T15:30:41.395Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '81';
+  var APP_VERSION = '82';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
