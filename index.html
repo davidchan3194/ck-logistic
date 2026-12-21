@@ -320,7 +320,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-21T01:56:17.070Z";
+window.CK_BUILD = "2026-12-21T02:09:36.298Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -1932,13 +1932,21 @@ window.CK_BUILD = "2026-12-21T01:56:17.070Z";
       placeField('scTo', 'To', 'HQ', 'to') +
       '<label>Remark (saved on every bike)<input id="scRem" maxlength="200" value="' + esc(r.doNo ? 'DO ' + r.doNo : '') + '"></label>' +
       '<div class="scanwrap"><table class="ptable scan"><thead><tr><th></th><th>Chassis</th><th>Model</th><th>Colour</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
-      (bikes.length > 1 ? '<button class="btn small" id="scSame">Copy first model and colour to all</button>' : '') +
+      (bikes.filter(function (b) { return !b.model; }).length > 1 ? '<button class="btn small" id="scFill" style="margin-top:8px">Fill empty models</button>' : '') +
       '<div class="foot"><button class="btn" data-close>Back</button><button class="btn primary" id="scGo">Add to Pending</button></div>');
     wirePlace('scFrom', 'from', function () { return $('scTo').value; });
     wirePlace('scTo', 'to', function () { return $('scFrom').value; });
     var q = function (cls, i) { return document.querySelector('.' + cls + '[data-i="' + i + '"]'); };
-    if ($('scSame')) $('scSame').onclick = function () {
-      bikes.forEach(function (b, i) { if (i) { q('scMo', i).value = q('scMo', 0).value; q('scCo', i).value = q('scCo', 0).value; } });
+    // Only empty model boxes, from the nearest filled one above (or the first one below). They stay yellow, to be checked.
+    if ($('scFill')) $('scFill').onclick = function () {
+      var vals = bikes.map(function (b, i) { return q('scMo', i).value.trim().toUpperCase(); });
+      var last = vals.filter(Boolean)[0], n = 0;
+      if (!last) { toast('Type the model in one box first, then tap Fill empty models.', true); q('scMo', 0).focus(); return; }
+      vals.forEach(function (v, i) {
+        if (v) { last = v; return; }
+        var el = q('scMo', i); el.value = last; el.classList.remove('bad'); el.classList.add('guess'); n++;
+      });
+      toast(n ? n + (n > 1 ? ' boxes' : ' box') + ' filled. Check them against the paper.' : 'No empty model boxes.');
     };
     $('scGo').onclick = function () {
       var from = $('scFrom').value, to = $('scTo').value, remark = $('scRem').value.trim(), items = [], bad = false;
@@ -2616,7 +2624,7 @@ window.CK_BUILD = "2026-12-21T01:56:17.070Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '66';
+  var APP_VERSION = '67';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
