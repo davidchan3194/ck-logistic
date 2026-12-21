@@ -320,7 +320,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-21T06:59:34.328Z";
+window.CK_BUILD = "2026-12-21T08:16:12.059Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -476,7 +476,7 @@ window.CK_BUILD = "2026-12-21T06:59:34.328Z";
         if (!res || !res.ok) { $('loginErr').textContent = (res && res.error) || 'Login failed.'; return; }
         S.token = res.data.token; store.set('ck_token', S.token); store.set('ck_email', email);
         $('loginPin').value = '';
-        if (res.data.boot) { applyBoot(res.data.boot); showApp(false); refreshQueue().then(function () { if (Object.keys(S.queued).length) flushQueue(); }); }
+        if (res.data.boot) { applyBoot(res.data.boot); showApp(false); maybeOpenShared(); refreshQueue().then(function () { if (Object.keys(S.queued).length) flushQueue(); }); }
         else load();
       })
       .withFailureHandler(function (e) { busy(false); $('loginErr').textContent = 'Connection problem: ' + (e && e.message); })
@@ -614,6 +614,30 @@ window.CK_BUILD = "2026-12-21T06:59:34.328Z";
   S.jobToOpen = /[?&](job|tab)=/.test(location.search) ? location.search : '';
   if (S.jobToOpen && window.history && history.replaceState) history.replaceState(null, '', location.pathname);
   function maybeOpenJob() { if (S.jobToOpen && S.user) { var j = S.jobToOpen; S.jobToOpen = ''; openJobFromUrl(j); } }
+  // A DO shared from WhatsApp (Android share menu): sw.js kept the file on this phone. Open From DO with it once signed in.
+  S.sharedParam = (/[?&]shared=(\w+)/.exec(location.search) || [])[1] || '';
+  if (S.sharedParam && window.history && history.replaceState) history.replaceState(null, '', location.pathname + location.hash);
+  function maybeOpenShared() {
+    if (S.sharedChecked || !S.user || !window.caches) return;
+    S.sharedChecked = true;
+    var how = S.sharedParam; S.sharedParam = '';
+    caches.has('ck-share').then(function (has) {
+      if (!has) return null;
+      return caches.open('ck-share').then(function (c) { return c.match('./shared-file'); }).then(function (r) {
+        if (!r) return null;
+        return r.blob().then(function (b) { return { blob: b, name: decodeURIComponent(r.headers.get('X-Name') || ''), type: r.headers.get('Content-Type') || '', at: +r.headers.get('X-Time') || 0, n: +r.headers.get('X-Count') || 1 }; });
+      });
+    }).then(function (f) {
+      caches.delete('ck-share');   // never left on the phone, whatever happens next
+      if (!f || Date.now() - f.at > 36e5) { if (how) toast('No PDF or photo came through. Share it again, or use From DO.', true); return; }
+      if (!isRole('Admin', 'Sub Admin', 'Salesman', 'Branch Manager')) {
+        openModal('<h3>Not for drivers</h3><p>Adding bikes from a DO is done by the office and salesmen. Please send the DO to them.</p><div class="foot"><button class="btn primary" data-close>OK</button></div>');
+        return;
+      }
+      go('pending');
+      scanForm({ blob: f.blob, name: f.name, type: f.type, n: f.n });
+    }).catch(function () { if (how) toast('Could not open the shared file. Use From DO instead.', true); });
+  }
   /** Redraw the current list with new data without jumping to the top or losing ticked boxes. */
   function rerender(afterChange) {
     if (!S.tab || !$('modal').classList.contains('hidden')) return;
@@ -639,6 +663,7 @@ window.CK_BUILD = "2026-12-21T06:59:34.328Z";
       applyBoot(d);
       return refreshQueue().then(function () {
         if (shown && keepTab) rerender(); else showApp(keepTab);
+        maybeOpenShared();
         if (Object.keys(S.queued).length && !flushing) setTimeout(flushQueue, 500);
       });
     }, function (e) { spin(false); throw e; });
@@ -1907,17 +1932,22 @@ window.CK_BUILD = "2026-12-21T06:59:34.328Z";
       function () { cb(null); }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
   }
   /* ---- Add bikes from a DO / invoice: the server reads the file (Google Drive OCR), you check, then they are added to Pending ---- */
-  function scanForm() {
+  function isAndroid() { return /android/i.test(navigator.userAgent); }
+  /** shared = a file that came from the phone's share menu: read straight away. */
+  function scanForm(shared) {
     openModal('<h3>Add bikes from a DO / invoice</h3>' +
       '<p class="muted" style="font-size:13px">Choose the PDF, or take a clear photo of the paper: flat, good light, the whole page. ' +
       'The app reads the chassis numbers; you check them before anything is saved.</p>' +
       '<label class="btn block">&#x1F4F7; Take photo<input id="scCam" type="file" accept="image/*" capture="environment" class="hidden"></label>' +
       '<label class="btn block" style="margin-top:8px">&#x1F4C4; Choose PDF or photo<input id="scFile" type="file" accept="application/pdf,image/*" class="hidden"></label>' +
+      (!shared && isAndroid() && window.CK_BUILD ? '<p class="muted" style="font-size:12px;margin-top:10px">Tip: with the app installed, open a DO in WhatsApp, tap Share and choose CK Logistic.</p>' : '') +
+      (shared ? '<p style="font-size:13px;margin-top:10px"><b>Shared file:</b> ' + esc(shared.name || 'photo') + (shared.n > 1 ? '<br>Only the first of ' + shared.n + ' files is read. Share the others one at a time.' : '') + '</p>' : '') +
       '<p id="scMsg" class="muted" style="font-size:13px;margin-top:10px"></p>' +
       '<div class="foot"><button class="btn" data-close>Back</button></div>');
     var go = function (f) {
       if (!f) return;
       var isPdf = f.type === 'application/pdf' || /\.pdf$/i.test(f.name);
+      if (!isPdf && !/^image\//.test(f.type) && !/\.(jpe?g|png|webp|heic|heif|gif|bmp)$/i.test(f.name)) { toast('Only a PDF or a photo can be read.', true); return; }
       if (isPdf && f.size > 8 * 1024 * 1024) { toast('This PDF is over 8 MB. Send a smaller one.', true); return; }
       $('scMsg').textContent = 'Reading the document… about 10 to 30 seconds.';
       var read = isPdf ? new Promise(function (res, rej) {
@@ -1926,11 +1956,12 @@ window.CK_BUILD = "2026-12-21T06:59:34.328Z";
         r.onerror = rej; r.readAsDataURL(f);
       }) : resizeImage(f, 2200, 0.88);
       read.then(function (data) { return call('scanDoc', { data: data }); })
-        .then(function (r) { scanCheck(r); })
-        .catch(function (e) { if ($('scMsg')) $('scMsg').textContent = ''; if (!e.server && !e.network) toast('Could not open this file.', true); });
+        .then(function (r) { scanCheck(r); if (shared && shared.n > 1) { var h3 = $('modalBody').querySelector('h3'); if (h3) h3.insertAdjacentHTML('afterend', '<p class="scnote">Only the first of ' + shared.n + ' files was read. Share the others one at a time.</p>'); } })
+        .catch(function (e) { if ($('scMsg')) { $('scMsg').innerHTML = '<button class="btn small" id="scRetry">Try this file again</button>'; $('scRetry').onclick = function () { go(f); }; } if (!e.server && !e.network) toast('Could not open this file.', true); });
     };
     $('scCam').onchange = function (e) { go(e.target.files[0]); };
     $('scFile').onchange = function (e) { go(e.target.files[0]); };
+    if (shared) { var sf = shared.blob; try { sf = new File([shared.blob], shared.name || 'shared', { type: shared.type }); } catch (x) { sf.name = shared.name || ''; } go(sf); }
   }
   function scanCheck(r) {
     var bikes = r.bikes || [];
@@ -2653,7 +2684,7 @@ window.CK_BUILD = "2026-12-21T06:59:34.328Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '77';
+  var APP_VERSION = '78';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
@@ -2821,7 +2852,7 @@ window.CK_BUILD = "2026-12-21T06:59:34.328Z";
     var h = '<h2>Notifications</h2>';
     var why = isRole('Branch Manager') ? 'Get a message on this phone the moment bikes arrive at your branches.' : isRole('Salesman') ? 'Get a message on this phone the moment your bikes are delivered.'
       : isRole('Driver') ? 'Get a message on this phone when bikes are added to your Today list.'
-      : 'Get a message on this phone when a new urgent request comes in, and when bikes you requested are delivered.';
+      : 'Get a message on this phone when a new urgent request comes in, and when bikes are delivered.';
     if (!window.CK_BUILD) return h + '<p class="muted" style="font-size:13px">Open the fast app to turn on notifications.</p>';
     if (!pushSupported()) {
       return h + '<p style="font-size:13px">' + (isIOS() && !isStandalone()
