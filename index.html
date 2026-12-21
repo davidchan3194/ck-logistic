@@ -320,7 +320,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-21T16:35:59.952Z";
+window.CK_BUILD = "2026-12-21T21:57:54.843Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -1359,14 +1359,17 @@ window.CK_BUILD = "2026-12-21T16:35:59.952Z";
     var stopOf = {}, n = 0, h = '';
     items.forEach(function (d) { if (!stopOf[d.to]) stopOf[d.to] = ++n; });
     items.forEach(function (d) {
+      var last = thenTo(d) || d.to, hubs = hubChoices().filter(function (b) { return b !== d.from && b !== last; });
       h += '<div class="row" style="align-items:center;margin-top:8px"><div style="flex:3">' + esc(d.model + ' ' + d.color) +
-        '<div class="muted" style="font-size:12px">' + esc(d.chassis) + ' → ' + esc(d.to) + '</div></div>' +
-        '<input style="flex:1" class="stopIn" data-id="' + esc(d.id) + '" inputmode="numeric" value="' + stopOf[d.to] + '"></div>';
+        '<div class="muted" style="font-size:12px">' + esc(d.chassis) + ' · ' + esc(d.from) + ' → ' + esc(last) + '</div>' +
+        (last === 'TBC' ? '' : '<select class="viaIn" data-id="' + esc(d.id) + '" data-was="' + esc(thenTo(d) ? d.to : '') + '" aria-label="Via interchange" style="margin-top:4px;padding:6px 8px;font-size:13px">' +
+          '<option value="">Direct – no interchange</option>' + hubs.map(function (b) { return '<option value="' + esc(b) + '"' + (thenTo(d) && d.to === b ? ' selected' : '') + '>Via ' + esc(b) + ' (drop here first)</option>'; }).join('') + '</select>') +
+        '</div><input style="flex:1" class="stopIn" data-id="' + esc(d.id) + '" inputmode="numeric" value="' + stopOf[d.to] + '"></div>';
     });
     openModal('<h3>Add ' + items.length + ' to today</h3>' +
       '<p class="muted" style="font-size:12px;margin:0 0 8px">Planned from 4pm onwards = for tomorrow. They stay on the driver\'s list overnight.</p>' +
       '<label>Driver<select id="sDriver">' + opts(drivers, '', 'Choose driver') + '</select></label>' +
-      '<p class="muted" style="font-size:12px;margin:10px 0 0">Stop number = delivery order (1 = first stop). Bikes for the last stop are loaded first.</p>' + h +
+      '<p class="muted" style="font-size:12px;margin:10px 0 0">Stop number = delivery order (1 = first stop). Bikes for the last stop are loaded first. Via = the driver drops the bike at that branch; the next leg then shows in Pending.</p>' + h +
       '<div class="foot"><button class="btn" data-close>Back</button><button class="btn primary" id="sGo">Schedule</button></div>');
     $('sGo').onclick = function () {
       var driver = $('sDriver').value;
@@ -1376,7 +1379,9 @@ window.CK_BUILD = "2026-12-21T16:35:59.952Z";
         var v = i.value.trim(); if (v && !/^\d{1,3}$/.test(v)) bad = true; stops[i.getAttribute('data-id')] = v;
       });
       if (bad) { toast('Stop numbers must be whole numbers.', true); return; }
-      call('scheduleToday', { ids: ids, driver: driver, stops: stops }).then(function (res) {
+      var vias = {}, nv = 0;
+      Array.prototype.forEach.call(document.querySelectorAll('.viaIn'), function (s) { if (s.value !== s.getAttribute('data-was')) { vias[s.getAttribute('data-id')] = s.value; nv++; } });
+      call('scheduleToday', nv ? { ids: ids, driver: driver, stops: stops, vias: vias } : { ids: ids, driver: driver, stops: stops }).then(function (res) {
         ids.forEach(function (id) { delete S.selected[id]; }); // they have left Pending: untick them
         closeModal(); toast(res && res.tomorrow ? 'Planned for tomorrow' : 'Added to today'); afterWrite();
       });
@@ -2904,7 +2909,7 @@ window.CK_BUILD = "2026-12-21T16:35:59.952Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '84';
+  var APP_VERSION = '85';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
