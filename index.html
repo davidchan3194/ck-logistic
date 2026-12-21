@@ -320,7 +320,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-21T16:18:21.937Z";
+window.CK_BUILD = "2026-12-21T16:35:59.952Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -2596,7 +2596,7 @@ window.CK_BUILD = "2026-12-21T16:18:21.937Z";
     if (!vs.length) h += '<p class="muted" style="font-size:13px">No vehicles yet. Add your lorries and vans; drivers then pick one when starting a trip.</p>';
     vs.forEach(function (v) {
       h += '<div class="card"><div class="main"><div class="title">' + esc(v.plate) + '</div><div class="sub">' + esc(v.type || 'Vehicle') +
-        (v.capacity ? ' · carries ' + v.capacity + ' bikes' : '') + (v.base ? ' · base ' + esc(v.base) : '') + (v.driver ? ' · ' + esc(personName(v.driver)) : '') + '</div></div><button class="btn small" data-veh="' + esc(v.plate) + '">Edit</button></div>';
+        (v.capacity ? ' · carries ' + v.capacity + ' bikes' : '') + (v.big > 1 ? ' · 250cc+ takes ' + v.big + ' spaces' : '') + (v.base ? ' · base ' + esc(v.base) : '') + (v.driver ? ' · ' + esc(personName(v.driver)) : '') + '</div></div><button class="btn small" data-veh="' + esc(v.plate) + '">Edit</button></div>';
     });
     return h + '<button class="btn block" id="vehAdd">+ Add vehicle</button>';
   }
@@ -2608,10 +2608,11 @@ window.CK_BUILD = "2026-12-21T16:18:21.937Z";
       '<label>Carries (bikes)<input id="vCap" inputmode="numeric" value="' + esc(v.capacity || '') + '" placeholder="e.g. 8"></label></div>' +
       '<div class="row"><label>Base (starts and ends here)<select id="vBase">' + opts(S.lists.branches.filter(isOurBranch), v.base || '', 'Choose branch') + '</select></label>' +
       '<label>Usual driver<select id="vDriver">' + opts(driverChoices(), v.driver || '', 'Choose driver') + '</select></label></div>' +
+      '<label>A 250cc+ bike takes<select id="vBig">' + [1, 2, 3].map(function (n) { return '<option value="' + n + '"' + (n === (v.big || 1) ? ' selected' : '') + '>' + n + (n > 1 ? ' spaces (avoid when possible)' : ' space') + '</option>'; }).join('') + '</select></label>' +
       (isNew ? '' : '<label><input type="checkbox" id="vActive" style="width:auto" checked> In use (untick to retire it)</label>') +
       '<div class="foot"><button class="btn" data-close>Close</button><button class="btn primary" id="vSave">Save</button></div>');
     $('vSave').onclick = function () {
-      call('saveVehicle', { plate: $('vPlate').value, type: $('vType').value, capacity: $('vCap').value.trim(), base: $('vBase').value, driver: $('vDriver').value, active: $('vActive') ? $('vActive').checked : true })
+      call('saveVehicle', { plate: $('vPlate').value, type: $('vType').value, capacity: $('vCap').value.trim(), base: $('vBase').value, driver: $('vDriver').value, big: Number($('vBig').value), active: $('vActive') ? $('vActive').checked : true })
         .then(function () { closeModal(); toast('Vehicle saved'); afterWrite(); });
     };
   }
@@ -2629,6 +2630,9 @@ window.CK_BUILD = "2026-12-21T16:18:21.937Z";
     };
     ask();
   }
+  /** Two shops side by side are one stop ("TPP + MFS"): say which shop each bike is at. */
+  function planAt(s, shop) { return s.place.indexOf(' + ') > 0 ? ' at ' + shop : ''; }
+  function planBig(b, t) { return b.big ? ' <span style="color:#92400e;font-weight:600">250cc+' + (t.big > 1 ? ' · ' + t.big + ' spaces' : '') + '</span>' : ''; }
   function planBikeText(b) { return '<b>' + esc(b.chassis) + '</b> ' + esc(b.model + ' ' + b.color); }
   function planShare(t, day) {
     var m = day.split('-'), L = ['*' + m[2] + '/' + m[1] + '/' + m[0] + ' · ' + t.plate + ' · ' + t.driverName + '*'];
@@ -2636,8 +2640,8 @@ window.CK_BUILD = "2026-12-21T16:18:21.937Z";
       var last = i === t.stops.length - 1;
       if (last && !s.drop.length) { L.push('', s.arrive + ' Back at ' + s.place); return; }
       L.push('', '*' + (i ? i + '. ' : 'START ') + s.place + '* ' + s.arrive);
-      s.drop.forEach(function (b) { L.push('\u2B07\uFE0F Drop ' + b.model + ' ' + b.color + ' *' + b.chassis + '*'); });
-      s.pick.forEach(function (b) { L.push('\u2B06\uFE0F Load ' + b.model + ' ' + b.color + ' *' + b.chassis + '* \u2192 ' + b.to); });
+      s.drop.forEach(function (b) { L.push('\u2B07\uFE0F Drop ' + b.model + ' ' + b.color + ' *' + b.chassis + '*' + planAt(s, b.to)); });
+      s.pick.forEach(function (b) { L.push('\u2B06\uFE0F Load ' + b.model + ' ' + b.color + ' *' + b.chassis + '*' + planAt(s, b.from) + ' \u2192 ' + b.to); });
     });
     L.push('', '_Times are estimates_');
     return L.join('\n');
@@ -2662,13 +2666,13 @@ window.CK_BUILD = "2026-12-21T16:18:21.937Z";
       t.stops.forEach(function (s, i) {
         var last = i === t.stops.length - 1;
         h += '<div style="border-left:3px solid #ddd6fe;padding:2px 0 8px 12px;margin-left:8px"><div>' + (i && !(last && !s.drop.length) ? '<span class="stopno">' + i + '</span> ' : '') +
-          '<b>' + (i === 0 ? 'Start ' : last && !s.drop.length ? 'Back at ' : '') + esc(s.place) + '</b> <span class="muted" style="font-size:12px">' + esc(s.arrive) + (last ? '' : ' · ' + s.load + ' of ' + t.capacity + ' on the lorry after this') + '</span></div>';
+          '<b>' + (i === 0 ? 'Start ' : last && !s.drop.length ? 'Back at ' : '') + esc(s.place) + '</b> <span class="muted" style="font-size:12px">' + esc(s.arrive) + (last ? '' : ' · ' + s.load + ' of ' + t.capacity + ' spaces used after this') + '</span></div>';
         s.drop.forEach(function (b) {
           h += '<label style="display:flex;gap:8px;align-items:center;margin:4px 0;font-weight:400;font-size:13px">' +
             (b.status === 'Pending' ? '<input type="checkbox" class="plB" value="' + esc(b.id) + '" style="width:auto" checked>' : '<span class="tag via">' + (b.status === 'In Transit' ? 'on lorry' : 'planned') + '</span>') +
-            '<span>&#x2B07; Drop ' + planBikeText(b) + (b.urgent ? ' <b style="color:#b91c1c">URGENT</b>' : '') + ' <span class="muted">from ' + esc(b.from) + '</span></span></label>';
+            '<span>&#x2B07; Drop ' + planBikeText(b) + planBig(b, t) + '<b>' + esc(planAt(s, b.to)) + '</b>' + (b.urgent ? ' <b style="color:#b91c1c">URGENT</b>' : '') + ' <span class="muted">from ' + esc(b.from) + '</span></span></label>';
         });
-        s.pick.forEach(function (b) { h += '<div style="margin:4px 0;font-size:13px">&#x2B06; Load ' + planBikeText(b) + ' <span class="muted">to ' + esc(b.to) + '</span></div>'; });
+        s.pick.forEach(function (b) { h += '<div style="margin:4px 0;font-size:13px">&#x2B06; Load ' + planBikeText(b) + planBig(b, t) + '<b>' + esc(planAt(s, b.from)) + '</b> <span class="muted">to ' + esc(b.to) + '</span></div>'; });
         if (s.lunch) h += '<div class="muted" style="font-size:12px">&#x1F37D; Lunch, 1 hour</div>';
         h += '</div>';
       });
@@ -2900,7 +2904,7 @@ window.CK_BUILD = "2026-12-21T16:18:21.937Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '83';
+  var APP_VERSION = '84';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
