@@ -320,7 +320,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-21T03:45:00.428Z";
+window.CK_BUILD = "2026-12-21T04:51:30.108Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -1290,7 +1290,6 @@ window.CK_BUILD = "2026-12-21T03:45:00.428Z";
   function todayList() {
     var list = S.deliveries.filter(function (d) { return (d.status === 'Scheduled' || d.status === 'In Transit') && !S.queued[d.id]; });
     if (isRole('Driver')) list = list.filter(function (d) { return !d.driver || d.driver === S.user.email; });
-    if (isRole('Branch Manager')) list = list.filter(inMyBranches);   // Today: their branches only
     return list.sort(function (a, b) { return (Number(a.stop) || 999) - (Number(b.stop) || 999) || placeKey(a.to).localeCompare(placeKey(b.to)); });
   }
   /* Buttons for a Today job, the same in the card and in the details window. */
@@ -1312,6 +1311,10 @@ window.CK_BUILD = "2026-12-21T03:45:00.428Z";
     return '<button class="btn small" data-act="view" data-id="' + esc(d.id) + '">View proof</button>' +
       (isMgr() ? '<button class="btn small" data-act="fix" data-id="' + esc(d.id) + '">Fix details</button>' : '');
   }
+  /** Branch Manager: the whole Today tab, to look at only. They mark arrivals from the "coming to" bar in Pending. */
+  function seesAllToday() { return isMgr() || isRole('Branch Manager'); }
+  function todayRO() { return isRole('Branch Manager'); }
+  function todayROActions(d) { return d.status === 'Delivered' ? '<button class="btn small" data-act="view" data-id="' + esc(d.id) + '">View proof</button>' : ''; }
   function todayActions(d) {
     if (isRole('Branch Manager')) return d.status === 'Delivered' ? '<button class="btn small" data-act="view" data-id="' + esc(d.id) + '">View proof</button>'
       : mayBranchDeliver(d) ? '<button class="btn ok small" data-act="deliver" data-id="' + esc(d.id) + '">Mark delivered</button>' : '';
@@ -1325,7 +1328,7 @@ window.CK_BUILD = "2026-12-21T03:45:00.428Z";
     var groups = [], by = {};
     items.forEach(function (d) { var k = d.to; if (!by[k]) { by[k] = []; groups.push(k); } by[k].push(d); });
     var drivers = {}; items.forEach(function (d) { if (d.driver) drivers[d.driver] = 1; });
-    var showDrv = isMgr() && (Object.keys(drivers).length > 1 || (S.todayMulti && S.todayDriver === 'ALL'));
+    var showDrv = seesAllToday() && (Object.keys(drivers).length > 1 || (S.todayMulti && S.todayDriver === 'ALL'));
     var h = '';
     groups.forEach(function (g) {
       var list = by[g], stop = list[0].stop, x = dealerOf(g);
@@ -1362,7 +1365,7 @@ window.CK_BUILD = "2026-12-21T03:45:00.428Z";
       return d.status === 'Delivered' && d.deliveryDate === S.today && (!isRole('Driver') || d.driver === S.user.email);
     });
     var dCount = {}, dOrder = [];
-    if (isMgr()) list.concat(doneAll).forEach(function (d) { var k = todayDriverOf(d); if (!dCount[k]) { dCount[k] = 0; dOrder.push(k); } dCount[k]++; });
+    if (seesAllToday()) list.concat(doneAll).forEach(function (d) { var k = todayDriverOf(d); if (!dCount[k]) { dCount[k] = 0; dOrder.push(k); } dCount[k]++; });
     var byDriver = dOrder.length > 1;
     S.todayMulti = byDriver;
     if (!byDriver || (S.todayDriver !== 'ALL' && !dCount[S.todayDriver])) S.todayDriver = 'ALL';
@@ -1392,7 +1395,7 @@ window.CK_BUILD = "2026-12-21T03:45:00.428Z";
     var waiting = Object.keys(S.queued).map(function (id) { return byId(id); }).filter(Boolean);
     var cards = S.todayView === 'cards';
     if (list.length || doneToday.length) h += '<div class="chips"><span class="chip ' + (!cards ? 'on' : '') + '" data-tv="list">&#x2630; Overview</span>' +
-      '<span class="chip ' + (cards ? 'on' : '') + '" data-tv="cards">&#x25A6; Cards</span>' + (!cards ? '<span class="muted" style="font-size:12px;align-self:center">Tap a bike for details &amp; buttons</span>' : '') + '</div>';
+      '<span class="chip ' + (cards ? 'on' : '') + '" data-tv="cards">&#x25A6; Cards</span>' + (!cards ? '<span class="muted" style="font-size:12px;align-self:center">Tap a bike for details' + (todayRO() ? '' : ' &amp; buttons') + '</span>' : '') + '</div>';
     if (!list.length && !waiting.length) h += '<div class="empty">No jobs right now.</div>';
     if (waiting.length) {
       h += '<h2>Delivered — waiting to upload <span class="count">(' + waiting.length + ')</span></h2>';
@@ -1404,12 +1407,12 @@ window.CK_BUILD = "2026-12-21T03:45:00.428Z";
     if (transit.length) {
       h += '<h2>On the lorry <span class="count">(' + transit.length + ')</span></h2>';
       if (!cards) h += todayTable(transit, 'transit');
-      else transit.forEach(function (d) { h += card(d, { stop: true, actions: transitActions(d) }); });
+      else transit.forEach(function (d) { h += card(d, { stop: true, actions: todayRO() ? '' : transitActions(d) }); });
     }
     if (sched.length) {
       h += '<h2>Scheduled <span class="count">(' + sched.length + ')</span></h2>';
       if (!cards) h += todayTable(sched, 'sched');
-      else sched.forEach(function (d) { h += card(d, { stop: true, actions: schedActions(d) }); });
+      else sched.forEach(function (d) { h += card(d, { stop: true, actions: todayRO() ? '' : schedActions(d) }); });
     }
     // Ticked bikes that are still open (a refresh may have delivered or moved some).
     Object.keys(S.dsel).forEach(function (id) { if (!list.some(function (d) { return d.id === id; })) delete S.dsel[id]; });
@@ -2019,7 +2022,7 @@ window.CK_BUILD = "2026-12-21T03:45:00.428Z";
     return { clear: blank, hasInk: function () { return ink; }, toDataURL: function () { return canvas.toDataURL('image/png'); } };
   }
 
-  function viewDelivery(d, extra) {
+  function viewDelivery(d, extra, viewOnly) {
     openModal('<h3>' + esc(d.model + ' · ' + d.color) + '</h3>' +
       '<div class="detail-grid">' +
       '<div class="k">' + (d.plate ? 'No. plate' : 'Chassis') + '</div><div><b class="mono">' + esc(d.chassis) + '</b> <a href="#" data-jrny="' + esc(d.chassis) + '" class="muted" style="font-size:12px">all trips &rsaquo;</a></div>' +
@@ -2041,7 +2044,7 @@ window.CK_BUILD = "2026-12-21T03:45:00.428Z";
       (d.hasSig ? '<img id="vSig" class="proof" alt="Signature">' : '') +
       (!d.hasPhoto && !d.hasSig && d.status === 'Delivered' ? '<p class="muted">No proof saved for this delivery.</p>' : '') +
       '<div class="foot"><button class="btn" data-close>Close</button>' + waButton(jobText(d)) + (extra || '') +
-      (mayBranchDeliver(d) && !/data-act="deliver"/.test(extra || '') ? '<button class="btn ok" data-act="deliver" data-id="' + esc(d.id) + '">Mark delivered</button>' : '') +
+      (!viewOnly && mayBranchDeliver(d) && !/data-act="deliver"/.test(extra || '') ? '<button class="btn ok" data-act="deliver" data-id="' + esc(d.id) + '">Mark delivered</button>' : '') +
       (awaitingReceipt(d) && mayReceive(d) ? '<button class="btn primary" data-act="recv" data-id="' + esc(d.id) + '">Confirm received</button>' : '') +
       (mayUndoRecv(d) ? '<button class="btn" data-act="undorecv" data-id="' + esc(d.id) + '">Undo received</button>' : '') +
       (mayUndo(d) ? '<button class="btn danger" data-act="undo" data-id="' + esc(d.id) + '">&#x21A9; Undo delivered</button>' : '') + '</div>');
@@ -2074,6 +2077,7 @@ window.CK_BUILD = "2026-12-21T03:45:00.428Z";
         var day = d.deliveryDate || d.dateAdded;
         if (day < H.from || (H.to && day > H.to)) return false;
         if (isRole('Driver') && (d.status !== 'Delivered' || d.driver !== S.user.email)) return false;   // a driver sees only their own deliveries
+        if (isRole('Branch Manager') && !inMyBranches(d)) return false;   // today's other bikes are on the phone for the Today tab only
         return !q || [d.model, d.color, d.chassis, d.from, d.to, d.salesman].join(' ').toUpperCase().indexOf(q) >= 0;
       }).sort(function (a, b) { return (b.deliveryDate || b.dateAdded).localeCompare(a.deliveryDate || a.dateAdded); });
       H.items = res; H.total = res.length; H.shown = H_PAGE; H.remote = false;
@@ -2584,7 +2588,7 @@ window.CK_BUILD = "2026-12-21T03:45:00.428Z";
     }
     var trow = t.closest('tr[data-trow]');
     if (trow && t.closest('td.ck')) return;
-    if (trow && !t.closest('a')) { var td = byId(trow.getAttribute('data-trow')); if (td) return viewDelivery(td, todayActions(td)); }
+    if (trow && !t.closest('a')) { var td = byId(trow.getAttribute('data-trow')); if (td) return todayRO() ? viewDelivery(td, todayROActions(td), true) : viewDelivery(td, todayActions(td)); }
     var pv = t.closest('[data-pv]'); if (pv) { S.pendingView = pv.getAttribute('data-pv'); store.set('ck_pv', S.pendingView); return renderPending(); }
     var tr = t.closest('tr[data-row]');
     if (tr && !t.closest('td.ck')) { var pd = byId(tr.getAttribute('data-row')); if (pd) return viewDelivery(pd, pendingActions(pd)); }
@@ -2640,7 +2644,7 @@ window.CK_BUILD = "2026-12-21T03:45:00.428Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '69';
+  var APP_VERSION = '70';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
