@@ -320,7 +320,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-21T05:14:23.922Z";
+window.CK_BUILD = "2026-12-21T06:08:25.492Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -2059,9 +2059,12 @@ window.CK_BUILD = "2026-12-21T05:14:23.922Z";
   /* ---------------- History ---------------- */
   var H = { q: '', from: '', to: '', items: null, total: 0, shown: 0, remote: false };
   var H_PAGE = 50;
+  /** Branch Manager: "My branches" chosen in History (all branches otherwise). */
+  function histMine() { return isRole('Branch Manager') && !!H.mine; }
   function renderHistory() {
     if (!H.from) { H.to = S.today; H.from = shiftDate(S.today, -30); }
-    var h = '<div class="toolbar"><input id="hQ" class="grow" placeholder="Filter: model, branch or salesman" value="' + esc(H.q) + '"></div>' +
+    var h = (isRole('Branch Manager') ? '<div class="chips"><span class="chip ' + (H.mine ? '' : 'on') + '" data-hm="">All branches</span><span class="chip ' + (H.mine ? 'on' : '') + '" data-hm="1">My branches</span></div>' : '') +
+      '<div class="toolbar"><input id="hQ" class="grow" placeholder="Filter: model, branch or salesman" value="' + esc(H.q) + '"></div>' +
       '<p class="muted" style="font-size:12px;margin:-4px 0 6px">' + (isRole('Driver') ? 'Bikes you delivered' : 'Delivered and cancelled jobs') + ' between two dates. To find one bike by chassis or plate, use &#x1F50D; at the top.</p>' +
       '<div class="row"><label>From<input id="hFrom" type="date" value="' + esc(H.from) + '"></label>' +
       '<label>To<input id="hTo" type="date" value="' + esc(H.to) + '"></label></div>' +
@@ -2081,20 +2084,20 @@ window.CK_BUILD = "2026-12-21T05:14:23.922Z";
         var day = d.deliveryDate || d.dateAdded;
         if (day < H.from || (H.to && day > H.to)) return false;
         if (isRole('Driver') && (d.status !== 'Delivered' || d.driver !== S.user.email)) return false;   // a driver sees only their own deliveries
-        if (isRole('Branch Manager') && !inMyBranches(d)) return false;   // today's other bikes are on the phone for the Today tab only
+        if (histMine() && !inMyBranches(d)) return false;
         return !q || [d.model, d.color, d.chassis, d.from, d.to, d.salesman].join(' ').toUpperCase().indexOf(q) >= 0;
       }).sort(function (a, b) { return (b.deliveryDate || b.dateAdded).localeCompare(a.deliveryDate || a.dateAdded); });
       H.items = res; H.total = res.length; H.shown = H_PAGE; H.remote = false;
       return drawHistory();
     }
     H.remote = true;
-    call('history', { q: H.q, from: H.from, to: H.to, offset: 0, limit: H_PAGE }).then(function (r) { H.items = r.items; H.total = r.total; H.shown = H_PAGE; drawHistory(); });
+    call('history', { q: H.q, from: H.from, to: H.to, mine: histMine(), offset: 0, limit: H_PAGE }).then(function (r) { H.items = r.items; H.total = r.total; H.shown = H_PAGE; drawHistory(); });
   }
   function moreHistory() {
     if (H.shown < H.items.length) { H.shown += H_PAGE; return drawHistory(true); }
     if (!H.remote || H.items.length >= H.total) return;
     var b = $('hMore'); if (b) { b.disabled = true; b.textContent = 'Loading…'; }
-    call('history', { q: H.q, from: H.from, to: H.to, offset: H.items.length, limit: H_PAGE }).then(function (r) {
+    call('history', { q: H.q, from: H.from, to: H.to, mine: histMine(), offset: H.items.length, limit: H_PAGE }).then(function (r) {
       var seen = {}; H.items.forEach(function (x) { seen[x.id] = 1; });
       H.items = H.items.concat(r.items.filter(function (x) { return !seen[x.id]; })); H.total = r.total; H.shown += H_PAGE; drawHistory(true);
     });
@@ -2585,6 +2588,8 @@ window.CK_BUILD = "2026-12-21T05:14:23.922Z";
     if (fr) { var fx = (S._found || []).filter(function (x) { return x.id === fr.getAttribute('data-found'); })[0]; if (fx) { var live = byId(fx.id); return viewDelivery(live || fx, live ? (isOpen(live) ? (live.status === 'Pending' ? pendingActions(live) : todayActions(live)) : '') : ''); } }
     if (t.id === 'bulkBtn') return bulkDeliverForm(Object.keys(S.dsel).map(byId).filter(Boolean));
     if (t.id === 'hMore') return moreHistory();
+    var hm = t.closest('[data-hm]');
+    if (hm) { H.mine = !!hm.getAttribute('data-hm'); H.q = $('hQ').value.trim(); H.from = $('hFrom').value; H.to = $('hTo').value; return renderHistory(); }
     var hrow = t.closest('tr[data-hrow]');
     if (hrow) {
       var hid = hrow.getAttribute('data-hrow'), hd = (H.items || []).filter(function (x) { return x.id === hid; })[0];
@@ -2648,7 +2653,7 @@ window.CK_BUILD = "2026-12-21T05:14:23.922Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '71';
+  var APP_VERSION = '72';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
