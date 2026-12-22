@@ -300,6 +300,10 @@
   .probgo.has { border-color: var(--bad); color: var(--bad); font-weight: 700; }
   nav#tabs .pbadge { position: absolute; top: -5px; left: 100%; margin-left: -8px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 9px; background: var(--bad); color: #fff; font-size: 10.5px; line-height: 16px; font-weight: 700; }
   nav#tabs button .ic { position: relative; }
+  .chip.due { border-color: var(--warn); color: var(--warn); font-weight: 600; }
+  .chip.due.on { background: var(--warn); border-color: var(--warn); color: #fff; }
+  .ptable .tag.sysok { background: #e7f6ec; color: var(--ok); }
+  .ptable .tag.sysno { background: #fff4e5; color: var(--warn); }
 </style>
 
 </head>
@@ -342,7 +346,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-22T08:16:27.179Z";
+window.CK_BUILD = "2026-12-22T23:02:09.929Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -605,7 +609,8 @@ window.CK_BUILD = "2026-12-22T08:16:27.179Z";
     S.lastLoad = Date.now();
     var oldRole = S.user && S.user.role;
     S.user = d.user; S.lists = d.lists; S.people = d.people; S.deliveries = d.deliveries; S.notes = d.notes; S.expenses = d.expenses || []; S.today = d.today; S.nextDayFrom = d.nextDayFrom || '16:00'; S.pushCfg = d.push || null; S.notices = d.notices || { items: [], unread: 0 }; bellBadge();
-    S.overdueDays = d.overdueDays || 3; S.receiveSince = d.receiveSince || '2026-12-19'; S.receiveOn = d.receiveOn === true; S.problems = d.problems || []; probBadge();
+    S.overdueDays = d.overdueDays || 3; S.receiveSince = d.receiveSince || '2026-12-19'; S.receiveOn = d.receiveOn === true; S.problems = d.problems || []; S.systemSince = d.systemSince || '2026-12-23';
+    probBadge();
     store.set('ck_boot', JSON.stringify({ at: Date.now(), d: d }));
     // Role changed by the admin while this phone was signed in: show the tabs of the new role.
     if (oldRole && oldRole !== S.user.role && $('tabs') && $('tabs').children.length) {
@@ -664,7 +669,7 @@ window.CK_BUILD = "2026-12-22T08:16:27.179Z";
   /** Redraw the current list with new data without jumping to the top or losing ticked boxes. */
   function rerender(afterChange) {
     if (!S.tab || !$('modal').classList.contains('hidden')) return;
-    var f = { pending: renderPending, today: renderToday, loading: renderLoading, history: H.prob ? renderProblems : null, more: afterChange ? renderMore : null }[S.tab];
+    var f = { pending: renderPending, today: renderToday, loading: renderLoading, history: H.prob ? renderProblems : H.sys ? renderSystem : null, more: afterChange ? renderMore : null }[S.tab];
     if (!f) return;
     var y = window.scrollY; f(); window.scrollTo(0, y);
   }
@@ -1920,7 +1925,7 @@ window.CK_BUILD = "2026-12-22T08:16:27.179Z";
       call('fixDelivered', p).then(function (r) {
         closeModal();
         toast(r.next ? 'Fixed. New job ' + p.to + ' → ' + p.continueTo + ' added to Pending.' : r.changed.length ? 'Fixed: ' + r.changed.join(', ') : 'Nothing changed');
-        if (S.tab === 'history' && H.items) searchHistory(); else afterWrite();
+        if (S.tab === 'history' && H.items && $('hQ')) searchHistory(); else afterWrite();
       });
     };
   }
@@ -2223,7 +2228,7 @@ window.CK_BUILD = "2026-12-22T08:16:27.179Z";
       (d.location ? '<div class="k">Location</div><div><a target="_blank" rel="noopener" href="https://maps.google.com/?q=' + encodeURIComponent(d.location) + '">' + esc(d.location) + '</a></div>' : '') +
       (d.remark ? '<div class="k">Remark</div><div>' + esc(d.remark) + '</div>' : '') +
       (d.cancelReason ? '<div class="k">Cancel reason</div><div>' + esc(d.cancelReason) + '</div>' : '') +
-      receivedLine(d) +
+      receivedLine(d) + systemLine(d) +
       '</div>' + problemBoxes(d) + doubleBox(d) +
       (d.status !== 'Delivered' && d.status !== 'Cancelled' ? dealerLine(d.from, 'Collect at') + dealerLine(d.to, 'Deliver to') : '') +
       (d.hasPhoto ? '<img id="vPhoto" class="proof" alt="Proof photo">' : '') +
@@ -2246,8 +2251,9 @@ window.CK_BUILD = "2026-12-22T08:16:27.179Z";
   function histMine() { return isRole('Branch Manager') && !!H.mine; }
   function renderHistory() {
     if (H.prob) return renderProblems();
+    if (H.sys) return renderSystem();
     if (!H.from) { H.to = S.today; H.from = shiftDate(S.today, -30); }
-    var h = probButton() + (isRole('Branch Manager') ? '<div class="chips"><span class="chip ' + (H.mine ? '' : 'on') + '" data-hm="">All branches</span><span class="chip ' + (H.mine ? 'on' : '') + '" data-hm="1">My branches</span></div>' : '') +
+    var h = probButton() + sysChips() + (isRole('Branch Manager') ? '<div class="chips"><span class="chip ' + (H.mine ? '' : 'on') + '" data-hm="">All branches</span><span class="chip ' + (H.mine ? 'on' : '') + '" data-hm="1">My branches</span></div>' : '') +
       '<div class="toolbar"><input id="hQ" class="grow" placeholder="Filter: model, branch or salesman" value="' + esc(H.q) + '"></div>' +
       '<p class="muted" style="font-size:12px;margin:-4px 0 6px">' + (isRole('Driver') ? 'Bikes you delivered' : 'Delivered and cancelled jobs') + ' between two dates. To find one bike by chassis or plate, use &#x1F50D; at the top.</p>' +
       '<div class="row"><label>From<input id="hFrom" type="date" value="' + esc(H.from) + '"></label>' +
@@ -2270,12 +2276,88 @@ window.CK_BUILD = "2026-12-22T08:16:27.179Z";
         if (isRole('Driver') && (d.status !== 'Delivered' || d.driver !== S.user.email)) return false;   // a driver sees only their own deliveries
         if (histMine() && !inMyBranches(d)) return false;
         return !q || [d.model, d.color, d.chassis, d.from, d.to, d.salesman].join(' ').toUpperCase().indexOf(q) >= 0;
-      }).sort(function (a, b) { return (b.deliveryDate || b.dateAdded).localeCompare(a.deliveryDate || a.dateAdded); });
+      }).sort(histOrder);
       H.items = res; H.total = res.length; H.shown = H_PAGE; H.remote = false;
       return drawHistory();
     }
     H.remote = true;
     call('history', { q: H.q, from: H.from, to: H.to, mine: histMine(), offset: 0, limit: H_PAGE }).then(function (r) { H.items = r.items; H.total = r.total; H.shown = H_PAGE; drawHistory(); });
+  }
+  /** Newest day first. In a day: latest delivery first, then those without a time, cancelled last; same time = branch order, then chassis. Same as historyOrder_ on the server. */
+  function histOrder(a, b) {
+    var can = function (d) { return d.status === 'Cancelled' ? 1 : 0; };
+    var time = function (d) { return can(d) ? '' : ('0' + (d.deliveredAt || '').slice(11, 16)).slice(-5); };
+    return (b.deliveryDate || b.dateAdded).localeCompare(a.deliveryDate || a.dateAdded) || can(a) - can(b) || time(b).localeCompare(time(a)) ||
+      placeKey(a.to).localeCompare(placeKey(b.to)) || a.chassis.localeCompare(b.chassis);
+  }
+  /** After a change made from the History tab: same rows, new marks, same place on the page. */
+  function redrawHistory() {
+    if (S.tab !== 'history' || H.prob || H.sys || !H.items || !$('hRes')) return;
+    H.items = H.items.map(function (x) { return byId(x.id) || x; });
+    drawHistory(true);
+  }
+
+  /* ---- "System updated": the location was changed by hand in the vehicle system (System.js) ---- */
+  function maySystem(d) {
+    if (isMgr()) return true;
+    if (!isRole('Branch Manager')) return false;
+    var m = myBranches();
+    return m.indexOf(d.to) >= 0 || (m.indexOf(d.from) >= 0 && hubChoices().indexOf(d.to) < 0);
+  }
+  function inSystem(d) { return d.status === 'Delivered' && (d.deliveryDate || '') >= S.systemSince && maySystem(d); }
+  function toSystem() { return S.deliveries.filter(function (d) { return inSystem(d) && !d.sysAt; }); }
+  function sysChips() {
+    if (!isRole('Admin', 'Sub Admin', 'Branch Manager')) return '';
+    var n = toSystem().length;
+    return '<div class="chips"><span class="chip ' + (H.sys ? '' : 'on') + '" data-sys="">All history</span><span class="chip ' + (n ? 'due ' : '') + (H.sys ? 'on' : '') + '" data-sys="1">&#x1F504; To update (<span id="sysN">' + n + '</span>)</span></div>';
+  }
+  function sysTag(d) { return !inSystem(d) ? '' : d.sysAt ? ' <span class="tag sysok" title="System updated">&#x2713;</span>' : ' <span class="tag sysno" title="System not updated">&#x1F504;</span>'; }
+  /** The bike already went on from here: where it is now (only the last leg matters for its location today). */
+  function wentOn(d) {
+    var at = '', id = d.id;
+    for (var n = 0; n < 6; n++) {
+      var nx = S.deliveries.filter(function (x) { return x.legOf === id && x.status === 'Delivered'; })[0];
+      if (!nx) break; at = nx.to; id = nx.id;
+    }
+    return at;
+  }
+  function renderSystem() {
+    var list = toSystem().sort(histOrder), sel = {}, old = H.ssel || {};
+    list.forEach(function (d) { if (old[d.id]) sel[d.id] = 1; });
+    H.ssel = sel; H.items = list;
+    var h = probButton() + sysChips() + '<p class="muted" style="font-size:12.5px;margin:0 0 6px">Delivered bikes whose location is not changed yet in the vehicle system. Change it there, then tick the bike here.' + (isMgr() ? '' : ' Your branches only.') + '</p>';
+    var days = {}, keys = [];
+    list.forEach(function (d) { if (!days[d.deliveryDate]) { days[d.deliveryDate] = []; keys.push(d.deliveryDate); } days[d.deliveryDate].push(d); });
+    keys.forEach(function (k) {
+      var g = days[k], all = g.every(function (d) { return sel[d.id]; });
+      h += '<div class="grp hday"><span style="display:flex;align-items:center;gap:8px"><input type="checkbox" class="sselgrp" data-day="' + esc(k) + '"' + (all ? ' checked' : '') + ' aria-label="Tick all of this day"><b>' + dayLabel(k) + '</b></span><span class="muted" style="font-size:12px">' + g.length + ' to update</span></div>' +
+        '<div class="tscroll"><table class="ptable fixed pend hist"><colgroup><col style="width:30px"><col style="width:72px"><col style="width:60px"><col style="width:52px"><col><col style="width:46px"></colgroup>' +
+        '<thead><tr><th></th><th>Chassis</th><th>Model</th><th>Colour</th><th>Route</th><th>Time</th></tr></thead><tbody>' +
+        g.map(function (d) {
+          var on = wentOn(d);
+          return '<tr data-hrow="' + esc(d.id) + '"' + (sel[d.id] ? ' class="picked"' : '') + '><td class="ck"><input type="checkbox" class="ssel" data-id="' + esc(d.id) + '"' + (sel[d.id] ? ' checked' : '') + ' aria-label="Updated ' + esc(d.chassis) + '"></td>' +
+            '<td class="mono nowrap">' + esc(d.chassis) + idTag(d) + '</td><td class="nowrap">' + esc(d.model) + '</td><td class="nowrap">' + esc(d.color) + '</td>' +
+            '<td class="route">' + esc(d.from) + '&rarr;' + esc(d.to) + (on ? ' <span class="tag via">now at ' + esc(on) + '</span>' : thenTo(d) ? ' <span class="tag via">&rarr; ' + esc(thenTo(d)) + '</span>' : '') + '</td>' +
+            '<td class="nowrap">' + esc((d.deliveredAt || '').slice(11, 16)) + '</td></tr>';
+        }).join('') + '</tbody></table></div>';
+    });
+    if (!list.length) h += '<div class="empty">&#x2713; Everything is updated.</div>';
+    var n = Object.keys(sel).length;
+    if (n) h += '<div class="stickybar"><button class="btn ok" id="sysGo">&#x2713; Mark ' + n + ' as updated</button></div>';
+    var y = window.scrollY; $('view').innerHTML = h; window.scrollTo(0, y);
+  }
+  function markSystem(ids, on) {
+    return call('markSystem', { ids: ids, on: on }).then(function () {
+      closeModal(); H.ssel = {};
+      toast(on ? (ids.length === 1 ? 'Marked as updated' : ids.length + ' marked as updated') : 'Back on the To update list');
+      afterWrite();
+      if (H.sys) renderSystem(); else redrawHistory();
+    }, function () { if ($('sysGo')) $('sysGo').disabled = false; });
+  }
+  function systemLine(d) {
+    if (!inSystem(d)) return '';
+    return '<div class="k">Vehicle system</div><div>' + (d.sysAt ? '<span class="badge Delivered">&#x2713; updated</span> <span class="muted">' + esc(niceTime(d.sysAt)) + ' by ' + esc(personName(d.sysBy)) + '</span> <a href="#" data-act="sysoff" data-id="' + esc(d.id) + '" style="font-size:12px">remove mark</a>'
+      : '<span class="badge due">not updated yet</span> <button class="btn small" data-act="syson" data-id="' + esc(d.id) + '">&#x2713; Mark updated</button>') + '</div>';
   }
   function moreHistory() {
     if (H.shown < H.items.length) { H.shown += H_PAGE; return drawHistory(true); }
@@ -2313,7 +2395,7 @@ window.CK_BUILD = "2026-12-22T08:16:27.179Z";
       }
       var can = d.status === 'Cancelled';
       h += '<tr data-hrow="' + esc(d.id) + '"' + (can ? ' class="hcan"' : '') + '><td class="mono nowrap">' + esc(d.chassis) + idTag(d) + '</td><td class="nowrap">' + esc(d.model) + '</td><td class="nowrap">' + esc(d.color) + '</td>' +
-        '<td class="route">' + (openProbOf(d.id) ? '<span class="tag hot">&#x26A0;</span> ' : '') + esc(d.from) + '&rarr;' + esc(d.to) + (thenTo(d) ? ' <span class="tag via">&rarr; ' + esc(thenTo(d)) + '</span>' : '') + '</td>' +
+        '<td class="route">' + (openProbOf(d.id) ? '<span class="tag hot">&#x26A0;</span> ' : '') + esc(d.from) + '&rarr;' + esc(d.to) + (thenTo(d) ? ' <span class="tag via">&rarr; ' + esc(thenTo(d)) + '</span>' : '') + sysTag(d) + '</td>' +
         '<td class="nowrap">' + (can ? '<span class="tag hot">Cancel</span>' : esc((d.deliveredAt || '').slice(11, 16) || '\u2713')) + '</td></tr>';
     });
     if (open) h += '</tbody></table></div>';
@@ -2337,6 +2419,7 @@ window.CK_BUILD = "2026-12-22T08:16:27.179Z";
     var n = openProbs().length, tab = document.querySelector('#tabs [data-tab="history"] .ic');
     if (tab) { var b = tab.querySelector('.pbadge'); if (b) b.remove(); if (n) tab.insertAdjacentHTML('beforeend', '<span class="pbadge">' + (n > 99 ? '99+' : n) + '</span>'); }
     var btn = $('probBtn'); if (btn) btn.outerHTML = probButton();
+    if ($('sysN')) $('sysN').textContent = toSystem().length;
   }
   function probButton() {
     var n = openProbs().length;
@@ -2434,7 +2517,7 @@ window.CK_BUILD = "2026-12-22T08:16:27.179Z";
   function probDone(msg) {
     closeModal(); toast(msg);
     afterWrite();
-    if (S.tab === 'history' && !H.prob && H.items && $('hRes')) drawHistory(true);
+    redrawHistory();
   }
   function problemPhoto(p) {
     openModal('<h3>&#x26A0; ' + esc(p.bike) + '</h3><p><b class="mono">' + esc(p.chassis) + '</b> · ' + esc(p.type) + ': ' + esc(p.note) + '</p><img id="prImg" class="proof" alt="Photo of the problem"><div class="foot"><button class="btn" data-close>Close</button></div>');
@@ -2974,7 +3057,7 @@ window.CK_BUILD = "2026-12-22T08:16:27.179Z";
   document.addEventListener('click', function (e) {
     var t = e.target;
     if (t.closest('[data-close]') || t === $('modal')) { closeModal(); return; }
-    var tabBtn = t.closest('#tabs button'); if (tabBtn) { H.items = null; H.prob = ''; go(tabBtn.getAttribute('data-tab')); return; }
+    var tabBtn = t.closest('#tabs button'); if (tabBtn) { H.items = null; H.prob = ''; H.sys = false; go(tabBtn.getAttribute('data-tab')); return; }
     if (t.id === 'loginBtn') return doLogin();
     if (t.id === 'ownerBtn') return ownerSave();
     if (t.id === 'refreshBtn') return load(true);
@@ -3018,6 +3101,10 @@ window.CK_BUILD = "2026-12-22T08:16:27.179Z";
     if (t.id === 'bulkBtn') return bulkDeliverForm(Object.keys(S.dsel).map(byId).filter(Boolean));
     if (t.id === 'hMore') return moreHistory();
     if (t.id === 'probBtn' || t.closest('#probBtn')) { H.prob = 'Open'; renderProblems(); window.scrollTo(0, 0); return; }
+    var sy = t.closest('[data-sys]'); if (sy) { H.sys = !!sy.getAttribute('data-sys'); H.ssel = {}; renderHistory(); window.scrollTo(0, 0); return; }
+    if (t.id === 'sysGo') { t.disabled = true; return markSystem(Object.keys(H.ssel || {}), true); }
+    if (t.classList && t.classList.contains('ssel')) { var si = t.getAttribute('data-id'); if (t.checked) H.ssel[si] = 1; else delete H.ssel[si]; return renderSystem(); }
+    if (t.classList && t.classList.contains('sselgrp')) { toSystem().forEach(function (x) { if (x.deliveryDate !== t.getAttribute('data-day')) return; if (t.checked) H.ssel[x.id] = 1; else delete H.ssel[x.id]; }); return renderSystem(); }
     if (t.id === 'probBack') { H.prob = ''; return renderHistory(); }
     var ps = t.closest('[data-ps]'); if (ps) { H.prob = ps.getAttribute('data-ps'); return renderProblems(); }
     var pa = t.closest('[data-pa]');
@@ -3029,6 +3116,7 @@ window.CK_BUILD = "2026-12-22T08:16:27.179Z";
     var hm = t.closest('[data-hm]');
     if (hm) { H.mine = !!hm.getAttribute('data-hm'); H.q = $('hQ').value.trim(); H.from = $('hFrom').value; H.to = $('hTo').value; return renderHistory(); }
     var hrow = t.closest('tr[data-hrow]');
+    if (hrow && t.closest('td.ck')) return;
     if (hrow) {
       var hid = hrow.getAttribute('data-hrow'), hd = (H.items || []).filter(function (x) { return x.id === hid; })[0];
       if (hd) return viewDelivery(hd, isMgr() && hd.status === 'Delivered' ? '<button class="btn" data-act="fixh" data-id="' + esc(hd.id) + '">Fix details</button>' : '');
@@ -3048,7 +3136,7 @@ window.CK_BUILD = "2026-12-22T08:16:27.179Z";
     if (act) {
       var id = act.getAttribute('data-id'), a = act.getAttribute('data-act');
       var fromH = function () { return (H.items || []).filter(function (x) { return x.id === id; })[0]; };
-      var d = a === 'viewh' || a === 'fixh' ? fromH() : (byId(id) || (a === 'undo' || a === 'undorecv' || a === 'report' ? fromH() || (S._found || []).filter(function (x) { return x.id === id; })[0] : null));
+      var d = a === 'viewh' || a === 'fixh' ? fromH() : (byId(id) || (a === 'undo' || a === 'undorecv' || a === 'report' || a === 'syson' || a === 'sysoff' ? fromH() || (S._found || []).filter(function (x) { return x.id === id; })[0] : null));
       if (!d) return;
       if (a === 'edit') return deliveryForm(d);
       if (a === 'fix' || a === 'fixh') return fixForm(d);
@@ -3063,6 +3151,7 @@ window.CK_BUILD = "2026-12-22T08:16:27.179Z";
       if (a === 'recv') return receiveForm([d]);
       if (a === 'undo') return undoForm(d);
       if (a === 'report') return reportForm(d);
+      if (a === 'syson' || a === 'sysoff') { e.preventDefault(); return markSystem([d.id], a === 'syson'); }
       if (a === 'undorecv') return undoRecvForm(d);
       if (a === 'unschedule') {
         if (!window.confirm('Move ' + d.chassis + ' back to Pending?')) return;
@@ -3094,7 +3183,7 @@ window.CK_BUILD = "2026-12-22T08:16:27.179Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '88';
+  var APP_VERSION = '89';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
