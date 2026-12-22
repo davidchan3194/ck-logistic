@@ -342,7 +342,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-22T07:56:37.545Z";
+window.CK_BUILD = "2026-12-22T08:16:27.179Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -2328,7 +2328,7 @@ window.CK_BUILD = "2026-12-22T07:56:37.545Z";
   /* ---------------- Problems on delivered bikes (History) ----------------
    * Written on the Proof of delivery screen before the signature, or added later from History.
    * The server (Problems.js) decides who sees, solves and reopens; the checks here only hide buttons. */
-  var PROB_KINDS = ['Scratches', 'Missing tools', 'Missing parts', 'Other'];
+  var PROB_KINDS = ['Scratch / damage', 'Missing item', 'Other'];
   function probsOf(job) { return (S.problems || []).filter(function (p) { return p.job === job; }); }
   function openProbOf(job) { return probsOf(job).filter(function (p) { return p.status === 'Open'; })[0]; }
   function openProbs() { return (S.problems || []).filter(function (p) { return p.status === 'Open'; }); }
@@ -3094,7 +3094,7 @@ window.CK_BUILD = "2026-12-22T07:56:37.545Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '87';
+  var APP_VERSION = '88';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
