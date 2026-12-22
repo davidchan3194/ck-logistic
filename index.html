@@ -278,6 +278,28 @@
   .scnote { font-size: 13px; background: #fff8dc; border: 1px solid #e0a800; border-radius: 8px; padding: 8px 10px; color: #5c4700; }
   .ptable.scan input.bad { border-color: var(--bad, #c62828); background: #fff3f3; }
   ul.scanerr { padding-left: 18px; font-size: 13px; }
+  /* Problems on delivered bikes */
+  .probbox { background: #fff8f8; border: 1px solid #f3c4c4; border-radius: 10px; padding: 8px 10px; margin: 10px 0; }
+  .probbox .urgbox { padding: 0; margin: 0; }
+  .probw { margin-top: 8px; }
+  .probw .chips { flex-wrap: wrap; margin-bottom: 4px; }
+  .probw .chip { font: inherit; font-size: 13px; color: var(--ink); }
+  .probw .chip.on { background: var(--bad); border-color: var(--bad); color: #fff; }
+  .probw .photo-preview { max-height: 180px; }
+  .probpick { display: flex; align-items: center; gap: 8px; margin: 8px 0 0; font-weight: 400; font-size: 13.5px; }
+  .probpick input { width: 18px; height: 18px; margin: 0; flex: 0 0 auto; }
+  .probcard { background: #fff; border: 1px solid var(--line); border-left: 4px solid var(--bad); border-radius: 10px; padding: 10px 12px; margin: 0 0 10px; }
+  .detail-grid + .probcard { margin-top: 12px; }
+  .foot.wrapf { flex-wrap: wrap; } .foot.wrapf .btn { flex: 1 1 28%; }
+  .probcard.done { border-left-color: var(--ok); }
+  .probcard .pt { font-weight: 700; } .probcard .pn { margin: 6px 0; }
+  .probcard .sub { font-size: 13px; color: var(--muted); }
+  .probcard details { font-size: 12.5px; margin-top: 6px; } .probcard details div { padding: 2px 0; }
+  .probcard .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .probgo { display: flex; width: 100%; align-items: center; justify-content: space-between; margin: 0 0 10px; }
+  .probgo.has { border-color: var(--bad); color: var(--bad); font-weight: 700; }
+  nav#tabs .pbadge { position: absolute; top: -5px; left: 100%; margin-left: -8px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 9px; background: var(--bad); color: #fff; font-size: 10.5px; line-height: 16px; font-weight: 700; }
+  nav#tabs button .ic { position: relative; }
 </style>
 
 </head>
@@ -320,7 +342,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-21T22:10:38.619Z";
+window.CK_BUILD = "2026-12-22T07:56:37.545Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -549,12 +571,12 @@ window.CK_BUILD = "2026-12-21T22:10:38.619Z";
   function flushQueue() {
     if (flushing || !S.token) return Promise.resolve();
     flushing = true;
-    var sent = 0;
+    var sent = 0, probLost = [];
     return refreshQueue().then(function (items) {
       return items.reduce(function (p, it) {
         return p.then(function () {
           return rawApi(it.action || 'deliver', Object.assign({}, it.payload, { queued: true })).then(function (res) {
-            if (res && res.ok) { sent += it.ids ? it.ids.length : 1; if (res.boot) { applyBoot(res.boot); S.bootFresh = true; } return Q.del(it.id); }
+            if (res && res.ok) { sent += it.ids ? it.ids.length : 1; if (res.data && res.data.problemFailed) probLost = probLost.concat(res.data.problemFailed); if (res.boot) { applyBoot(res.boot); S.bootFresh = true; } return Q.del(it.id); }
             if (res && res.auth) { var a = new Error('auth'); a.auth = true; throw a; }
             var msg = (res && res.error) || 'Unknown error';
             if (/busy|try again|timed out|service|server/i.test(msg)) { var b = new Error(msg); b.network = true; throw b; }
@@ -570,6 +592,7 @@ window.CK_BUILD = "2026-12-21T22:10:38.619Z";
       return refreshQueue();
     }).then(function () {
       if (sent) { toast(sent + (sent === 1 ? ' delivery' : ' deliveries') + ' uploaded. ' + (isRole('Salesman', 'Branch Manager') ? 'Driver told.' : 'Salesman notified.')); if (S.user) afterWrite(); }
+      if (probLost.length) toast('Delivered, but the problem of ' + probLost.join(', ') + ' was NOT saved. Open the bike in History and tap Report problem.', true);
     });
   }
   window.addEventListener('online', function () { flushQueue(); });
@@ -582,7 +605,7 @@ window.CK_BUILD = "2026-12-21T22:10:38.619Z";
     S.lastLoad = Date.now();
     var oldRole = S.user && S.user.role;
     S.user = d.user; S.lists = d.lists; S.people = d.people; S.deliveries = d.deliveries; S.notes = d.notes; S.expenses = d.expenses || []; S.today = d.today; S.nextDayFrom = d.nextDayFrom || '16:00'; S.pushCfg = d.push || null; S.notices = d.notices || { items: [], unread: 0 }; bellBadge();
-    S.overdueDays = d.overdueDays || 3; S.receiveSince = d.receiveSince || '2026-12-19'; S.receiveOn = d.receiveOn === true;
+    S.overdueDays = d.overdueDays || 3; S.receiveSince = d.receiveSince || '2026-12-19'; S.receiveOn = d.receiveOn === true; S.problems = d.problems || []; probBadge();
     store.set('ck_boot', JSON.stringify({ at: Date.now(), d: d }));
     // Role changed by the admin while this phone was signed in: show the tabs of the new role.
     if (oldRole && oldRole !== S.user.role && $('tabs') && $('tabs').children.length) {
@@ -641,7 +664,7 @@ window.CK_BUILD = "2026-12-21T22:10:38.619Z";
   /** Redraw the current list with new data without jumping to the top or losing ticked boxes. */
   function rerender(afterChange) {
     if (!S.tab || !$('modal').classList.contains('hidden')) return;
-    var f = { pending: renderPending, today: renderToday, loading: renderLoading, more: afterChange ? renderMore : null }[S.tab];
+    var f = { pending: renderPending, today: renderToday, loading: renderLoading, history: H.prob ? renderProblems : null, more: afterChange ? renderMore : null }[S.tab];
     if (!f) return;
     var y = window.scrollY; f(); window.scrollTo(0, y);
   }
@@ -687,6 +710,7 @@ window.CK_BUILD = "2026-12-21T22:10:38.619Z";
     $('tabs').innerHTML = tabsFor().map(function (t) {
       return '<button data-tab="' + t.id + '"><span class="ic">' + t.ic + '</span>' + t.label + '</button>';
     }).join('');
+    probBadge();
   }
   /** Give the list extra bottom room whenever an action bar is showing, so nothing hides behind it. */
   function markSticky() { document.body.classList.toggle('has-sticky', !!document.querySelector('#view .stickybar')); }
@@ -1105,6 +1129,7 @@ window.CK_BUILD = "2026-12-21T22:10:38.619Z";
     openModal('<h3>&#x21A9; Undo delivered</h3><p><b class="mono">' + esc(d.chassis) + '</b> ' + esc(d.model + ' ' + d.color) + ' · ' + esc(d.from) + ' → ' + esc(d.to) +
       '<br><span class="muted">delivered ' + esc(d.deliveredAt || d.deliveryDate) + (d.driver ? ' by ' + esc(personName(d.driver)) : '') + '</span></p>' +
       '<ul class="undolist"><li>It goes back to <b>In Transit</b>, on ' + esc(d.driver ? shortName(d.driver) + '\'s' : 'the driver\'s') + ' Today list.</li>' +
+      (probsOf(d.id).length ? '<li class="warnli">&#x26A0; The problem written for this delivery is removed.</li>' : '') +
       (legs.length ? '<li>The next leg (' + esc(legs[0].from) + ' → ' + esc(legs[0].to) + ') is removed.</li>' : '') +
       (d.receivedAt ? '<li class="warnli">&#x26A0; ' + esc(d.to) + ' confirmed it received (' + esc(d.receivedAt) + ' by ' + esc(personName(d.receivedBy)) + '). That is cleared too and they are told.</li>' : '') +
       '<li>' + esc(personName(d.salesman)) + ' and the driver are told it is not delivered.</li>' +
@@ -1952,12 +1977,12 @@ window.CK_BUILD = "2026-12-21T22:10:38.619Z";
       '<div id="bHubWrap"' + (!needHub ? ' class="hidden"' : '') + '><label>Branch where they are left<select id="bHub">' + opts(hubs, '', 'Choose branch') + '</select></label></div></div>') +
       '<label>1. Photo of the bikes at the branch <span class="muted" style="font-weight:400">(optional)</span></label>' +
       '<label class="btn block" style="margin-top:6px">Take photo<input id="bPhoto" type="file" accept="image/*" capture="environment" class="hidden"></label>' +
-      '<img id="bPrev" class="photo-preview hidden" alt="Proof photo preview">' +
+      '<img id="bPrev" class="photo-preview hidden" alt="Proof photo preview">' + probAsk(items) +
       (sigLabel('bClear') || '<label>2. Signature of the person receiving them <a href="#" id="bClear" style="float:right">Clear</a></label>') +
       '<canvas id="bSig" class="sig"></canvas>' +
       '<div id="bGps" class="gps">Getting your location (optional)…</div>' +
       '<div class="foot"><button class="btn" data-close>Back</button><button class="btn ok" id="bGo">Confirm ' + nb + ' delivered</button></div>');
-    var pad = signaturePad($('bSig'));
+    var pad = signaturePad($('bSig')), prob = bindProbAsk(items, pad);
     $('bClear').onclick = function (e) { e.preventDefault(); pad.clear(); };
     if ($('bHubOn')) $('bHubOn').onchange = function () { $('bHubWrap').classList.toggle('hidden', !this.checked); if ($('sendOnBox')) $('sendOnBox').classList.toggle('hidden', this.checked); };
     $('bPhoto').onchange = function (e) {
@@ -1973,13 +1998,14 @@ window.CK_BUILD = "2026-12-21T22:10:38.619Z";
     $('bGo').onclick = function () {
       var hubOn = !branchMode && (needHub || ($('bHubOn') && $('bHubOn').checked)), hub = hubOn ? $('bHub').value : '';
       if (hubOn && !hub) { toast('Choose the branch where the bikes are left.', true); return; }
+      var problems = prob.get(); if (!problems) return;
       if (!pad.hasInk()) { toast(branchMode ? 'Get the driver to sign.' : 'Get the person receiving them to sign.', true); return; }
       var note = '';
       var ids = items.map(function (d) { return d.id; });
       var item = {
         id: 'bulk' + Date.now(), ids: ids, action: 'deliverMany', savedAt: Date.now(),
         label: nb + ' to ' + (hub || places.join(', ')),
-        payload: { ids: ids, sendOn: sendOnPicked(), photo: P.photo, signature: pad.toDataURL(), lat: P.lat, lng: P.lng, gpsNote: note, signedAt: Date.now(), dropAt: hub }
+        payload: { ids: ids, problems: problems, sendOn: sendOnPicked(), photo: P.photo, signature: pad.toDataURL(), lat: P.lat, lng: P.lng, gpsNote: note, signedAt: Date.now(), dropAt: hub }
       };
       // Save on the phone first, so nothing is lost if the signal drops, then upload.
       Q.put(item).then(function () {
@@ -2009,13 +2035,13 @@ window.CK_BUILD = "2026-12-21T22:10:38.619Z";
       sendOnBox([d]) + hubBox +
       '<label>1. Photo of the bike at the branch <span class="muted" style="font-weight:400">(optional)</span></label>' +
       '<label class="btn block" style="margin-top:6px">Take photo<input id="pPhoto" type="file" accept="image/*" capture="environment" class="hidden"></label>' +
-      '<img id="pPrev" class="photo-preview hidden" alt="Proof photo preview">' +
+      '<img id="pPrev" class="photo-preview hidden" alt="Proof photo preview">' + probAsk([d]) +
       (sigLabel('pClear') || '<label>2. Recipient signature <a href="#" id="pClear" style="float:right">Clear</a></label>') +
       '<canvas id="pSig" class="sig"></canvas>' +
       '<div id="pGps" class="gps">3. Getting your location…</div>' +
       '<div id="pGpsNoteWrap" class="hidden"><label>Location not available — reason<input id="pGpsNote" maxlength="200"></label></div>' +
       '<div class="foot"><button class="btn" data-close>Back</button><button class="btn ok" id="pGo">Confirm delivered</button></div>');
-    var pad = signaturePad($('pSig'));
+    var pad = signaturePad($('pSig')), prob = bindProbAsk([d], pad);
     $('pClear').onclick = function (e) { e.preventDefault(); pad.clear(); };
     if ($('pHubOn')) $('pHubOn').onchange = function () { $('pHubWrap').classList.toggle('hidden', !this.checked); if ($('sendOnBox')) $('sendOnBox').classList.toggle('hidden', this.checked); };
     if ($('pDest')) $('pDest').onclick = function (e) { e.preventDefault(); closeModal(); destForm(d); };
@@ -2029,6 +2055,7 @@ window.CK_BUILD = "2026-12-21T22:10:38.619Z";
       else { $('pGps').textContent = '3. Could not get location.'; $('pGps').className = 'gps bad'; $('pGpsNoteWrap').classList.remove('hidden'); }
     });
     $('pGo').onclick = function () {
+      var problems = prob.get(); if (!problems) return;
       if (!pad.hasInk()) { toast(branchMode ? 'Get the driver to sign.' : 'Get the recipient to sign.', true); return; }
       var note = $('pGpsNote') ? $('pGpsNote').value.trim() : '';
       if (P.lat === '' && !note) { toast('Location missing — write the reason.', true); return; }
@@ -2036,7 +2063,7 @@ window.CK_BUILD = "2026-12-21T22:10:38.619Z";
       if (hubOn && !hub) { toast('Choose the interchange branch where you leave the bike.', true); return; }
       var item = {
         id: d.id, label: d.model + ' ' + d.color + ' (' + d.chassis + ') to ' + (hub || d.to), savedAt: Date.now(),
-        payload: { id: d.id, sendOn: sendOnPicked(), photo: P.photo, signature: pad.toDataURL(), lat: P.lat, lng: P.lng, gpsNote: note, signedAt: Date.now(), dropAt: hub }
+        payload: { id: d.id, problems: problems, sendOn: sendOnPicked(), photo: P.photo, signature: pad.toDataURL(), lat: P.lat, lng: P.lng, gpsNote: note, signedAt: Date.now(), dropAt: hub }
       };
       // Save on the phone first, so nothing is lost if the signal drops, then upload.
       Q.put(item).then(function () {
@@ -2197,13 +2224,14 @@ window.CK_BUILD = "2026-12-21T22:10:38.619Z";
       (d.remark ? '<div class="k">Remark</div><div>' + esc(d.remark) + '</div>' : '') +
       (d.cancelReason ? '<div class="k">Cancel reason</div><div>' + esc(d.cancelReason) + '</div>' : '') +
       receivedLine(d) +
-      '</div>' + doubleBox(d) +
+      '</div>' + problemBoxes(d) + doubleBox(d) +
       (d.status !== 'Delivered' && d.status !== 'Cancelled' ? dealerLine(d.from, 'Collect at') + dealerLine(d.to, 'Deliver to') : '') +
       (d.hasPhoto ? '<img id="vPhoto" class="proof" alt="Proof photo">' : '') +
       (d.hasSig ? '<img id="vSig" class="proof" alt="Signature">' : '') +
       (!d.hasPhoto && !d.hasSig && d.status === 'Delivered' ? '<p class="muted">No proof saved for this delivery.</p>' : '') +
-      '<div class="foot"><button class="btn" data-close>Close</button>' + waButton(jobText(d)) + (extra || '') +
+      '<div class="foot wrapf"><button class="btn" data-close>Close</button>' + waButton(jobText(d)) + (extra || '') +
       (!viewOnly && mayBranchDeliver(d) && !/data-act="deliver"/.test(extra || '') ? '<button class="btn ok" data-act="deliver" data-id="' + esc(d.id) + '">Mark delivered</button>' : '') +
+      (mayReport(d) ? '<button class="btn" data-act="report" data-id="' + esc(d.id) + '">&#x26A0; Report problem</button>' : '') +
       (awaitingReceipt(d) && mayReceive(d) ? '<button class="btn primary" data-act="recv" data-id="' + esc(d.id) + '">Confirm received</button>' : '') +
       (mayUndoRecv(d) ? '<button class="btn" data-act="undorecv" data-id="' + esc(d.id) + '">Undo received</button>' : '') +
       (mayUndo(d) ? '<button class="btn danger" data-act="undo" data-id="' + esc(d.id) + '">&#x21A9; Undo delivered</button>' : '') + '</div>');
@@ -2217,8 +2245,9 @@ window.CK_BUILD = "2026-12-21T22:10:38.619Z";
   /** Branch Manager: "My branches" chosen in History (all branches otherwise). */
   function histMine() { return isRole('Branch Manager') && !!H.mine; }
   function renderHistory() {
+    if (H.prob) return renderProblems();
     if (!H.from) { H.to = S.today; H.from = shiftDate(S.today, -30); }
-    var h = (isRole('Branch Manager') ? '<div class="chips"><span class="chip ' + (H.mine ? '' : 'on') + '" data-hm="">All branches</span><span class="chip ' + (H.mine ? 'on' : '') + '" data-hm="1">My branches</span></div>' : '') +
+    var h = probButton() + (isRole('Branch Manager') ? '<div class="chips"><span class="chip ' + (H.mine ? '' : 'on') + '" data-hm="">All branches</span><span class="chip ' + (H.mine ? 'on' : '') + '" data-hm="1">My branches</span></div>' : '') +
       '<div class="toolbar"><input id="hQ" class="grow" placeholder="Filter: model, branch or salesman" value="' + esc(H.q) + '"></div>' +
       '<p class="muted" style="font-size:12px;margin:-4px 0 6px">' + (isRole('Driver') ? 'Bikes you delivered' : 'Delivered and cancelled jobs') + ' between two dates. To find one bike by chassis or plate, use &#x1F50D; at the top.</p>' +
       '<div class="row"><label>From<input id="hFrom" type="date" value="' + esc(H.from) + '"></label>' +
@@ -2284,7 +2313,7 @@ window.CK_BUILD = "2026-12-21T22:10:38.619Z";
       }
       var can = d.status === 'Cancelled';
       h += '<tr data-hrow="' + esc(d.id) + '"' + (can ? ' class="hcan"' : '') + '><td class="mono nowrap">' + esc(d.chassis) + idTag(d) + '</td><td class="nowrap">' + esc(d.model) + '</td><td class="nowrap">' + esc(d.color) + '</td>' +
-        '<td class="route">' + esc(d.from) + '&rarr;' + esc(d.to) + (thenTo(d) ? ' <span class="tag via">&rarr; ' + esc(thenTo(d)) + '</span>' : '') + '</td>' +
+        '<td class="route">' + (openProbOf(d.id) ? '<span class="tag hot">&#x26A0;</span> ' : '') + esc(d.from) + '&rarr;' + esc(d.to) + (thenTo(d) ? ' <span class="tag via">&rarr; ' + esc(thenTo(d)) + '</span>' : '') + '</td>' +
         '<td class="nowrap">' + (can ? '<span class="tag hot">Cancel</span>' : esc((d.deliveredAt || '').slice(11, 16) || '\u2713')) + '</td></tr>';
     });
     if (open) h += '</tbody></table></div>';
@@ -2295,6 +2324,152 @@ window.CK_BUILD = "2026-12-21T22:10:38.619Z";
     if (keepScroll) window.scrollTo(0, y);
   }
   function shiftDate(iso, days) { return new Date(Date.parse(iso + 'T00:00:00Z') + days * 864e5).toISOString().slice(0, 10); }
+
+  /* ---------------- Problems on delivered bikes (History) ----------------
+   * Written on the Proof of delivery screen before the signature, or added later from History.
+   * The server (Problems.js) decides who sees, solves and reopens; the checks here only hide buttons. */
+  var PROB_KINDS = ['Scratches', 'Missing tools', 'Missing parts', 'Other'];
+  function probsOf(job) { return (S.problems || []).filter(function (p) { return p.job === job; }); }
+  function openProbOf(job) { return probsOf(job).filter(function (p) { return p.status === 'Open'; })[0]; }
+  function openProbs() { return (S.problems || []).filter(function (p) { return p.status === 'Open'; }); }
+  /** Red number on the History tab, and on the button when History is open. */
+  function probBadge() {
+    var n = openProbs().length, tab = document.querySelector('#tabs [data-tab="history"] .ic');
+    if (tab) { var b = tab.querySelector('.pbadge'); if (b) b.remove(); if (n) tab.insertAdjacentHTML('beforeend', '<span class="pbadge">' + (n > 99 ? '99+' : n) + '</span>'); }
+    var btn = $('probBtn'); if (btn) btn.outerHTML = probButton();
+  }
+  function probButton() {
+    var n = openProbs().length;
+    return '<button class="btn probgo' + (n ? ' has' : '') + '" id="probBtn"><span>&#x26A0; Problems' + (n ? ' (' + n + ')' : '') + '</span><span>&rsaquo;</span></button>';
+  }
+  function mayReport(d) {
+    if (d.status !== 'Delivered' || openProbOf(d.id)) return false;
+    if (isMgr()) return true;
+    if ((d.deliveryDate || '') < shiftDate(S.today, -1)) return false;
+    return isRole('Driver') ? d.driver === S.user.email : myBranches().indexOf(d.to) >= 0;
+  }
+
+  /* One set of fields: kind, words, photo. bindProb returns get(): the values, or null after telling what is missing. */
+  function probFields(needPhoto) {
+    return '<div class="probw"><div class="chips">' + PROB_KINDS.map(function (k) { return '<button type="button" class="chip" data-pk="' + esc(k) + '">' + esc(k) + '</button>'; }).join('') + '</div>' +
+      '<label>What is wrong?<textarea class="pwNote" maxlength="300" placeholder="e.g. Left side cover scratched, spanner missing"></textarea></label>' +
+      '<label class="btn block" style="margin-top:6px"><span class="pwBtn">&#x1F4F7; Photo of the problem' + (needPhoto ? '' : ' (recommended)') + '</span><input class="pwPhoto hidden" type="file" accept="image/*" capture="environment"></label>' +
+      '<img class="pwPrev photo-preview hidden" alt="Photo of the problem"></div>';
+  }
+  function bindProb(root, needPhoto, onEdit, name) {
+    var photo = '', reminded = false, note = root.querySelector('.pwNote');
+    Array.prototype.forEach.call(root.querySelectorAll('[data-pk]'), function (b) { b.onclick = function () { b.classList.toggle('on'); if (onEdit) onEdit(); }; });
+    note.oninput = function () { if (onEdit) onEdit(); };
+    root.querySelector('.pwPhoto').onchange = function (e) {
+      var f = e.target.files[0]; if (!f) return;
+      resizeImage(f, 1280, 0.72).then(function (url) { photo = url; var i = root.querySelector('.pwPrev'); i.src = url; i.classList.remove('hidden'); })
+        .catch(function () { toast('Could not read the photo. Try again.', true); });
+    };
+    return { get: function () {
+      var types = Array.prototype.map.call(root.querySelectorAll('[data-pk].on'), function (b) { return b.getAttribute('data-pk'); });
+      var pre = function (m) { return name ? name + ': ' + m : m.charAt(0).toUpperCase() + m.slice(1); };
+      if (!types.length) { toast(pre('tap what kind of problem it is.'), true); root.scrollIntoView({ block: 'center' }); return null; }
+      if (!note.value.trim()) { toast(pre('write what is wrong.'), true); note.focus(); return null; }
+      if (!photo && needPhoto) { toast('Take a photo of the problem.', true); return null; }
+      if (!photo && !reminded) { reminded = true; toast(pre('no photo of the problem yet. Take one, or tap Confirm again to go on without.'), true); root.scrollIntoView({ block: 'center' }); return null; }
+      return { types: types, note: note.value.trim(), photo: photo };
+    } };
+  }
+  /** On the proof screen: "has a problem" tick box; with several bikes, choose which ones. */
+  function probAsk(items) {
+    var one = items.length === 1;
+    return '<div class="probbox"><label class="urgbox"><input type="checkbox" id="prOn" style="width:auto"> &#x26A0; ' + (one ? 'Bike has a problem' : 'One or more bikes have a problem') + '</label>' +
+      '<div id="prBody" class="hidden">' + (one ? '<div data-pbike="' + esc(items[0].id) + '">' + probFields() + '</div>'
+        : '<div class="muted" style="font-size:12.5px;margin-top:6px">Tick the bikes with a problem:</div>' + items.map(function (d) {
+          return '<label class="probpick"><input type="checkbox" data-pbtick="' + esc(d.id) + '"> <span><b class="mono">' + esc(d.chassis) + '</b> ' + esc(d.model + ' ' + d.color) + '</span></label><div data-pbike="' + esc(d.id) + '" class="hidden">' + probFields() + '</div>';
+        }).join('')) + '</div></div>';
+  }
+  /** get(): {} when there is no problem, { jobId: {types, note, photo} }, or null when something is missing. */
+  function bindProbAsk(items, pad) {
+    var body = $('prBody'), on = $('prOn'), forms = {}, one = items.length === 1;
+    // The signature must cover what is written: writing after signing clears it.
+    var edited = function () { if (pad.hasInk()) { pad.clear(); toast('Problem changed: please sign again below.', true); } };
+    items.forEach(function (d) {
+      var root = Array.prototype.filter.call(body.querySelectorAll('[data-pbike]'), function (x) { return x.getAttribute('data-pbike') === d.id; })[0];
+      var tick = one ? null : Array.prototype.filter.call(body.querySelectorAll('[data-pbtick]'), function (x) { return x.getAttribute('data-pbtick') === d.id; })[0];
+      forms[d.id] = { f: bindProb(root, false, edited, one ? '' : d.chassis), tick: tick };
+      if (tick) tick.onchange = function () { root.classList.toggle('hidden', !tick.checked); edited(); };
+    });
+    on.onchange = function () { body.classList.toggle('hidden', !on.checked); edited(); };
+    return { get: function () {
+      var out = {}, ids = !on.checked ? [] : items.map(function (d) { return d.id; }).filter(function (id) { return one || forms[id].tick.checked; });
+      if (on.checked && !ids.length) { toast('Tick which bike has the problem.', true); return null; }
+      for (var i = 0; i < ids.length; i++) { var v = forms[ids[i]].f.get(); if (!v) return null; out[ids[i]] = v; }
+      return out;
+    } };
+  }
+  /** Report found after the delivery. */
+  function reportForm(d) {
+    var need = !isMgr();
+    openModal('<h3>&#x26A0; Report problem</h3><p><b class="mono">' + esc(d.chassis) + '</b> ' + esc(d.model + ' ' + d.color) + '<br><span class="muted">' + esc(d.from) + ' → ' + esc(d.to) + ' · delivered ' + esc(niceTime(d.deliveredAt) || d.deliveryDate) + '</span></p>' +
+      '<p class="muted" style="font-size:13px">It will be marked <b>reported later</b>, because it was not written before signing.' + (need ? ' A photo is needed.' : '') + '</p>' +
+      '<div id="rpBox">' + probFields(need) + '</div>' +
+      '<div class="foot"><button class="btn" data-close>Back</button><button class="btn danger" id="rpGo">Send report</button></div>');
+    var f = bindProb($('rpBox'), need);
+    $('rpGo').onclick = function () {
+      var v = f.get(); if (!v) return;
+      $('rpGo').disabled = true;
+      call('reportProblem', { id: d.id, types: v.types, note: v.note, photo: v.photo }).then(function () { probDone('Problem reported'); }, function () { if ($('rpGo')) $('rpGo').disabled = false; });
+    };
+  }
+  /** solve = true: Admin / Sub Admin tick it solved; false: "Not solved", back to the open list. */
+  function answerForm(p, solve) {
+    openModal('<h3>' + (solve ? '&#x2713; Solved' : '&#x26A0; Not solved') + '</h3><p><b class="mono">' + esc(p.chassis) + '</b> ' + esc(p.bike) + ' at ' + esc(p.to) + '<br><span class="muted">' + esc(p.type) + ': ' + esc(p.note) + '</span></p>' +
+      (solve ? '' : '<p style="font-size:13px">Marked solved by ' + esc(personName(p.solvedBy)) + ': ' + esc(p.solvedNote) + '</p>') +
+      '<label>' + (solve ? 'How was it solved?' : 'What is still not solved?') + '<textarea id="anNote" maxlength="300" placeholder="' + (solve ? 'e.g. Tools sent 23/12' : 'e.g. Spanner still missing') + '"></textarea></label>' +
+      '<p class="muted" style="font-size:12.5px">' + (solve ? 'The branch is told, and has 7 days to say it is not solved.' : 'It goes back to the open list and the admins are told.') + '</p>' +
+      '<div class="foot"><button class="btn" data-close>Back</button><button class="btn ' + (solve ? 'ok' : 'danger') + '" id="anGo">' + (solve ? 'Mark solved' : 'Not solved') + '</button></div>');
+    $('anGo').onclick = function () {
+      var note = $('anNote').value.trim();
+      if (!note) { toast(solve ? 'Write how it was solved.' : 'Write what is still not solved.', true); $('anNote').focus(); return; }
+      $('anGo').disabled = true;
+      call(solve ? 'solveProblem' : 'reopenProblem', { id: p.id, note: note }).then(function () { probDone(solve ? 'Marked solved' : 'Back on the open list'); }, function () { if ($('anGo')) $('anGo').disabled = false; });
+    };
+  }
+  function probDone(msg) {
+    closeModal(); toast(msg);
+    afterWrite();
+    if (S.tab === 'history' && !H.prob && H.items && $('hRes')) drawHistory(true);
+  }
+  function problemPhoto(p) {
+    openModal('<h3>&#x26A0; ' + esc(p.bike) + '</h3><p><b class="mono">' + esc(p.chassis) + '</b> · ' + esc(p.type) + ': ' + esc(p.note) + '</p><img id="prImg" class="proof" alt="Photo of the problem"><div class="foot"><button class="btn" data-close>Close</button></div>');
+    call('getImage', { id: p.id, kind: 'problem' }).then(function (r) { if ($('prImg')) $('prImg').src = r.dataUrl; }, function () { /* the message is already shown */ });
+  }
+
+  function lateText(p) {
+    var a = Date.parse((p.deliveredAt || '').replace(' ', 'T')), b = Date.parse((p.at || '').replace(' ', 'T')), m = Math.round((b - a) / 60000);
+    if (isNaN(m) || m < 0) return 'Reported later';
+    return 'Reported later (' + (m < 60 ? m + ' min' : m < 2880 ? Math.round(m / 60) + ' hour' + (Math.round(m / 60) > 1 ? 's' : '') : Math.round(m / 1440) + ' days') + ' after)';
+  }
+  function probCard(p, inBike) {
+    var open = p.status === 'Open', wait = daysSince((p.at || '').slice(0, 10));
+    var btn = function (what, text, cls) { return '<button class="btn small ' + (cls || '') + '" data-pa="' + what + '" data-id="' + esc(p.id) + '">' + text + '</button>'; };
+    return '<div class="probcard' + (open ? '' : ' done') + '">' +
+      (inBike ? '' : '<div class="pt">' + esc(p.bike) + ' &nbsp;<span class="mono">' + esc(p.chassis) + '</span></div><div class="sub">' + esc(p.from) + ' &rarr; <b>' + esc(p.to) + '</b>' + (p.deliveredAt ? ' · delivered ' + esc(niceTime(p.deliveredAt)) : '') + (p.driver ? ' · driver ' + esc(shortName(p.driver)) : '') + '</div>') +
+      '<div class="pn"><b>' + esc(p.type) + ':</b> ' + esc(p.note) + '</div>' +
+      '<div>' + (p.late ? '<span class="badge due">' + lateText(p) + '</span> ' : '<span class="badge Delivered">Reported at delivery</span> ') +
+        (open && p.reopened ? '<span class="badge urgent">Reopened</span> ' : '') + (open && wait >= 2 ? '<span class="badge late">open ' + wait + ' days</span>' : '') + '</div>' +
+      '<div class="sub" style="margin-top:4px">by ' + esc(personName(p.by)) + ' · ' + esc(niceTime(p.at)) + '</div>' +
+      (open ? '' : '<div class="sub" style="color:var(--ok)">&#x2713; Solved: ' + esc(p.solvedNote) + ' · ' + esc(personName(p.solvedBy)) + ' · ' + esc(niceTime(p.solvedAt)) + '</div>') +
+      (p.log && p.log.length > 1 ? '<details><summary>All steps (' + p.log.length + ')</summary>' + p.log.map(function (l) { return '<div>' + esc(l) + '</div>'; }).join('') + '</details>' : '') +
+      '<div class="actions">' + (p.hasPhoto ? btn('photo', '&#x1F4F7; Photo') : '') + (!inBike && byId(p.job) ? btn('bike', 'Bike details') : '') +
+      (open && isMgr() ? btn('solve', '&#x2713; Solved', 'ok') : '') + (!open && p.mayReopen ? btn('reopen', 'Not solved') : '') + '</div></div>';
+  }
+  function problemBoxes(d) { return probsOf(d.id).map(function (p) { return probCard(p, true); }).join(''); }
+  function renderProblems() {
+    var all = S.problems || [], open = openProbs(), solved = all.filter(function (p) { return p.status === 'Solved'; });
+    var isOpenList = H.prob !== 'Solved', list = (isOpenList ? open : solved).slice();
+    list.sort(function (a, b) { return isOpenList ? (a.at || '').localeCompare(b.at || '') : (b.solvedAt || '').localeCompare(a.solvedAt || ''); });
+    $('view').innerHTML = '<div class="toolbar"><button class="btn small" id="probBack">&lsaquo; History</button><div class="grow"><b>&#x26A0; Problems on delivered bikes</b></div></div>' +
+      '<div class="chips"><span class="chip ' + (isOpenList ? 'on' : '') + '" data-ps="Open">Open (' + open.length + ')</span><span class="chip ' + (isOpenList ? '' : 'on') + '" data-ps="Solved">Solved (' + solved.length + ')</span></div>' +
+      '<p class="muted" style="font-size:12px;margin:-2px 0 8px">' + (isOpenList ? 'Oldest first.' : 'Solved in the last 60 days.') + (isMgr() ? '' : isRole('Driver') ? ' Bikes you delivered.' : ' Bikes of your branch or your own requests.') + '</p>' +
+      (list.length ? list.map(function (p) { return probCard(p); }).join('') : '<div class="empty">' + (isOpenList ? 'No open problems.' : 'Nothing solved yet.') + '</div>');
+  }
 
   /* ---------------- Stats ---------------- */
   /* Speed: the last stats seen for each month are kept on the phone and shown at once while fresh
@@ -2799,7 +2974,7 @@ window.CK_BUILD = "2026-12-21T22:10:38.619Z";
   document.addEventListener('click', function (e) {
     var t = e.target;
     if (t.closest('[data-close]') || t === $('modal')) { closeModal(); return; }
-    var tabBtn = t.closest('#tabs button'); if (tabBtn) { H.items = null; go(tabBtn.getAttribute('data-tab')); return; }
+    var tabBtn = t.closest('#tabs button'); if (tabBtn) { H.items = null; H.prob = ''; go(tabBtn.getAttribute('data-tab')); return; }
     if (t.id === 'loginBtn') return doLogin();
     if (t.id === 'ownerBtn') return ownerSave();
     if (t.id === 'refreshBtn') return load(true);
@@ -2842,6 +3017,15 @@ window.CK_BUILD = "2026-12-21T22:10:38.619Z";
     if (fr) { var fx = (S._found || []).filter(function (x) { return x.id === fr.getAttribute('data-found'); })[0]; if (fx) { var live = byId(fx.id); return viewDelivery(live || fx, live ? (isOpen(live) ? (live.status === 'Pending' ? pendingActions(live) : todayActions(live)) : '') : ''); } }
     if (t.id === 'bulkBtn') return bulkDeliverForm(Object.keys(S.dsel).map(byId).filter(Boolean));
     if (t.id === 'hMore') return moreHistory();
+    if (t.id === 'probBtn' || t.closest('#probBtn')) { H.prob = 'Open'; renderProblems(); window.scrollTo(0, 0); return; }
+    if (t.id === 'probBack') { H.prob = ''; return renderHistory(); }
+    var ps = t.closest('[data-ps]'); if (ps) { H.prob = ps.getAttribute('data-ps'); return renderProblems(); }
+    var pa = t.closest('[data-pa]');
+    if (pa) {
+      var pr = (S.problems || []).filter(function (x) { return x.id === pa.getAttribute('data-id'); })[0], what = pa.getAttribute('data-pa');
+      if (!pr) return;
+      return what === 'photo' ? problemPhoto(pr) : what === 'bike' ? viewDelivery(byId(pr.job)) : answerForm(pr, what === 'solve');
+    }
     var hm = t.closest('[data-hm]');
     if (hm) { H.mine = !!hm.getAttribute('data-hm'); H.q = $('hQ').value.trim(); H.from = $('hFrom').value; H.to = $('hTo').value; return renderHistory(); }
     var hrow = t.closest('tr[data-hrow]');
@@ -2864,7 +3048,7 @@ window.CK_BUILD = "2026-12-21T22:10:38.619Z";
     if (act) {
       var id = act.getAttribute('data-id'), a = act.getAttribute('data-act');
       var fromH = function () { return (H.items || []).filter(function (x) { return x.id === id; })[0]; };
-      var d = a === 'viewh' || a === 'fixh' ? fromH() : (byId(id) || (a === 'undo' || a === 'undorecv' ? fromH() || (S._found || []).filter(function (x) { return x.id === id; })[0] : null));
+      var d = a === 'viewh' || a === 'fixh' ? fromH() : (byId(id) || (a === 'undo' || a === 'undorecv' || a === 'report' ? fromH() || (S._found || []).filter(function (x) { return x.id === id; })[0] : null));
       if (!d) return;
       if (a === 'edit') return deliveryForm(d);
       if (a === 'fix' || a === 'fixh') return fixForm(d);
@@ -2878,6 +3062,7 @@ window.CK_BUILD = "2026-12-21T22:10:38.619Z";
       if (a === 'view' || a === 'viewh') return viewDelivery(d);
       if (a === 'recv') return receiveForm([d]);
       if (a === 'undo') return undoForm(d);
+      if (a === 'report') return reportForm(d);
       if (a === 'undorecv') return undoRecvForm(d);
       if (a === 'unschedule') {
         if (!window.confirm('Move ' + d.chassis + ' back to Pending?')) return;
@@ -2909,7 +3094,7 @@ window.CK_BUILD = "2026-12-21T22:10:38.619Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '86';
+  var APP_VERSION = '87';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
@@ -3117,6 +3302,7 @@ window.CK_BUILD = "2026-12-21T22:10:38.619Z";
     var m = /[?&]job=([^&#]+)/.exec(u || location.search); if (!m) return false;
     var id = decodeURIComponent(m[1]);
     var d = byId(id);
+    if (!d && probsOf(id).length) { H.prob = openProbOf(id) ? 'Open' : 'Solved'; go('history'); return true; }
     if (!d) { toast('That job is no longer in the recent list — see History.'); return true; }
     viewDelivery(d, d.status === 'Pending' ? pendingActions(d) : todayActions(d));
     return true;
