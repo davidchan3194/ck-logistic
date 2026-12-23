@@ -358,7 +358,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-23T06:11:08.081Z";
+window.CK_BUILD = "2026-12-23T12:13:00.947Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -2229,6 +2229,8 @@ window.CK_BUILD = "2026-12-23T06:11:08.081Z";
     return { clear: blank, hasInk: function () { return ink; }, toDataURL: function () { return canvas.toDataURL('image/png'); } };
   }
 
+  /** Request date, with the time when it is known (requests from v95 on). */
+  function addedText(d) { return d.addedAt && d.addedAt.slice(0, 10) === d.dateAdded ? d.addedAt.slice(0, 16) : d.dateAdded; }
   function viewDelivery(d, extra, viewOnly) {
     openModal('<h3>' + esc(d.model + ' · ' + d.color) + '</h3>' +
       '<div class="detail-grid">' +
@@ -2236,7 +2238,7 @@ window.CK_BUILD = "2026-12-23T06:11:08.081Z";
       '<div class="k">Route</div><div>' + esc(d.from) + ' → ' + esc(d.to) + (thenTo(d) ? ' <span class="badge via">then → ' + esc(thenTo(d)) + '</span>' : '') +
         (d.legOf ? '<div class="muted" style="font-size:12px">Next leg of an interchange trip</div>' : '') + '</div>' +
       '<div class="k">Status</div><div><span class="badge ' + esc(d.status) + '">' + esc(d.status) + '</span></div>' +
-      '<div class="k">Added</div><div>' + esc(d.dateAdded) + ' by ' + esc(personName(d.salesman)) + '</div>' +
+      '<div class="k">Added</div><div>' + esc(addedText(d)) + ' by ' + esc(personName(d.salesman)) + '</div>' +
       (d.neededBy || d.urgent ? '<div class="k">Needed by</div><div>' + (d.neededBy ? esc(d.neededBy) + ' ' : '') + needBadges(d) + '</div>' : '') +
       (d.driver ? '<div class="k">Driver</div><div>' + esc(personName(d.driver)) + '</div>' : '') +
       (d.tripStartedAt ? '<div class="k">Trip started</div><div>' + esc(d.tripStartedAt) + '</div>' : '') +
@@ -3261,7 +3263,7 @@ window.CK_BUILD = "2026-12-23T06:11:08.081Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '94';
+  var APP_VERSION = '95';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
