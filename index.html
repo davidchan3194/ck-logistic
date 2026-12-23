@@ -358,7 +358,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-23T12:33:47.758Z";
+window.CK_BUILD = "2026-12-23T12:44:53.805Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -2219,7 +2219,7 @@ window.CK_BUILD = "2026-12-23T12:33:47.758Z";
       img.src = URL.createObjectURL(file);
     });
   }
-  /* ---- Photo stamp: a white strip with the logo, date and time, bike and route, added BELOW the photo so it hides nothing ---- */
+  /* ---- Photo stamp: a white strip with the logo, date and time, bike and route, over the bottom of the photo (the photo keeps its size) ---- */
   function stampTime(t) {
     var h = t.getHours();
     return t.getDate() + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][t.getMonth()] + ' ' + t.getFullYear() + ', ' +
@@ -2253,19 +2253,19 @@ window.CK_BUILD = "2026-12-23T12:33:47.758Z";
     });
   }
   function drawStamp(c, time, l) {
-    var W = c.width, u = Math.min(W, c.height * 1.2) / 300, bar = Math.round(4 * u), sh = Math.round(82 * u), pad = 10 * u;
-    var o = document.createElement('canvas'); o.width = W; o.height = c.height + bar + sh;
-    var x = o.getContext('2d'), top = c.height + bar;
-    x.fillStyle = '#fff'; x.fillRect(0, 0, o.width, o.height);
+    var W = c.width, u = Math.min(W, c.height) / 300, bar = Math.round(3 * u), sh = Math.round(57 * u), pad = 10 * u;
+    var o = document.createElement('canvas'); o.width = W; o.height = c.height;
+    var x = o.getContext('2d'), top = c.height - sh;
     x.drawImage(c, 0, 0);
-    x.fillStyle = '#e0202b'; x.fillRect(0, c.height, W, bar);
+    x.fillStyle = '#fff'; x.fillRect(0, top, W, sh);
+    x.fillStyle = '#e0202b'; x.fillRect(0, top - bar, W, bar);
     var logo = document.querySelector('.login-logo'), left = pad;
     if (logo && logo.complete && logo.naturalWidth) {
-      var lw = 82 * u, lh = lw * logo.naturalHeight / logo.naturalWidth;
+      var lw = 62 * u, lh = lw * logo.naturalHeight / logo.naturalWidth;
       x.drawImage(logo, pad * 0.6, top + (sh - lh) / 2, lw, lh); left = pad * 0.6 + lw + 8 * u;
     }
     x.textBaseline = 'middle';
-    [[time, 700, 16.5, '#1b2430', 0.24], [l.bike, l.problem ? 700 : 400, 14, l.problem ? '#c8161f' : '#1b2430', 0.52], [l.route, 400, 14, '#1b2430', 0.78]].forEach(function (r) {
+    [[time, 700, 14.5, '#1b2430', 0.22], [l.bike, l.problem ? 700 : 400, 12.5, l.problem ? '#c8161f' : '#1b2430', 0.52], [l.route, 400, 12.5, '#1b2430', 0.8]].forEach(function (r) {
       var size = r[2] * u, room = W - left - pad, set = function () { x.font = r[1] + ' ' + size + 'px "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif'; };
       set(); var w = x.measureText(r[0]).width;
       if (w > room) { size = Math.max(size * room / w, 8 * u); set(); }
@@ -3325,7 +3325,7 @@ window.CK_BUILD = "2026-12-23T12:33:47.758Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '96';
+  var APP_VERSION = '97';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
