@@ -358,7 +358,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-23T12:13:00.947Z";
+window.CK_BUILD = "2026-12-23T12:33:47.758Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -2003,12 +2003,15 @@ window.CK_BUILD = "2026-12-23T12:13:00.947Z";
       '<canvas id="bSig" class="sig"></canvas>' +
       '<div id="bGps" class="gps">Getting your location (optional)…</div>' +
       '<div class="foot"><button class="btn" data-close>Back</button><button class="btn ok" id="bGo">Confirm ' + nb + ' delivered</button></div>');
-    var pad = signaturePad($('bSig')), prob = bindProbAsk(items, pad);
+    var dropHub = function () { var on = !branchMode && (needHub || ($('bHubOn') && $('bHubOn').checked)); return on ? $('bHub').value : ''; };
+    var pad = signaturePad($('bSig')), prob = bindProbAsk(items, pad, dropHub);
+    var redraw = function () { if (P.shot) { $('bPrev').src = P.shot.url(); $('bPrev').classList.remove('hidden'); } prob.redraw(); };
+    if ($('bHub')) $('bHub').onchange = redraw;
     $('bClear').onclick = function (e) { e.preventDefault(); pad.clear(); };
-    if ($('bHubOn')) $('bHubOn').onchange = function () { $('bHubWrap').classList.toggle('hidden', !this.checked); if ($('sendOnBox')) $('sendOnBox').classList.toggle('hidden', this.checked); };
+    if ($('bHubOn')) $('bHubOn').onchange = function () { $('bHubWrap').classList.toggle('hidden', !this.checked); if ($('sendOnBox')) $('sendOnBox').classList.toggle('hidden', this.checked); redraw(); };
     $('bPhoto').onchange = function (e) {
       var f = e.target.files[0]; if (!f) return;
-      resizeImage(f, 1280, 0.72).then(function (url) { P.photo = url; $('bPrev').src = url; $('bPrev').classList.remove('hidden'); })
+      stampPhoto(f, function () { return deliverStamp(items, dropHub()); }).then(function (s) { P.shot = s; redraw(); })
         .catch(function () { toast('Could not read the photo. Try again.', true); });
     };
     getLocation(function (pos) {
@@ -2026,7 +2029,7 @@ window.CK_BUILD = "2026-12-23T12:13:00.947Z";
       var item = {
         id: 'bulk' + Date.now(), ids: ids, action: 'deliverMany', savedAt: Date.now(),
         label: nb + ' to ' + (hub || places.join(', ')),
-        payload: { ids: ids, problems: problems, sendOn: sendOnPicked(), photo: P.photo, signature: pad.toDataURL(), lat: P.lat, lng: P.lng, gpsNote: note, signedAt: Date.now(), dropAt: hub }
+        payload: { ids: ids, problems: problems, sendOn: sendOnPicked(), photo: P.shot ? P.shot.url() : '', signature: pad.toDataURL(), lat: P.lat, lng: P.lng, gpsNote: note, signedAt: Date.now(), dropAt: hub }
       };
       // Save on the phone first, so nothing is lost if the signal drops, then upload.
       Q.put(item).then(function () {
@@ -2062,13 +2065,16 @@ window.CK_BUILD = "2026-12-23T12:13:00.947Z";
       '<div id="pGps" class="gps">3. Getting your location…</div>' +
       '<div id="pGpsNoteWrap" class="hidden"><label>Location not available — reason<input id="pGpsNote" maxlength="200"></label></div>' +
       '<div class="foot"><button class="btn" data-close>Back</button><button class="btn ok" id="pGo">Confirm delivered</button></div>');
-    var pad = signaturePad($('pSig')), prob = bindProbAsk([d], pad);
+    var dropHub = function () { var on = !branchMode && (tbc || ($('pHubOn') && $('pHubOn').checked)); return on ? $('pHub').value : ''; };
+    var pad = signaturePad($('pSig')), prob = bindProbAsk([d], pad, dropHub);
+    var redraw = function () { if (P.shot) { $('pPrev').src = P.shot.url(); $('pPrev').classList.remove('hidden'); } prob.redraw(); };
+    if ($('pHub')) $('pHub').onchange = redraw;
     $('pClear').onclick = function (e) { e.preventDefault(); pad.clear(); };
-    if ($('pHubOn')) $('pHubOn').onchange = function () { $('pHubWrap').classList.toggle('hidden', !this.checked); if ($('sendOnBox')) $('sendOnBox').classList.toggle('hidden', this.checked); };
+    if ($('pHubOn')) $('pHubOn').onchange = function () { $('pHubWrap').classList.toggle('hidden', !this.checked); if ($('sendOnBox')) $('sendOnBox').classList.toggle('hidden', this.checked); redraw(); };
     if ($('pDest')) $('pDest').onclick = function (e) { e.preventDefault(); closeModal(); destForm(d); };
     $('pPhoto').onchange = function (e) {
       var f = e.target.files[0]; if (!f) return;
-      resizeImage(f, 1280, 0.72).then(function (url) { P.photo = url; $('pPrev').src = url; $('pPrev').classList.remove('hidden'); })
+      stampPhoto(f, function () { return deliverStamp([d], dropHub()); }).then(function (s) { P.shot = s; redraw(); })
         .catch(function () { toast('Could not read the photo. Try again.', true); });
     };
     getLocation(function (pos) {
@@ -2084,7 +2090,7 @@ window.CK_BUILD = "2026-12-23T12:13:00.947Z";
       if (hubOn && !hub) { toast('Choose the interchange branch where you leave the bike.', true); return; }
       var item = {
         id: d.id, label: d.model + ' ' + d.color + ' (' + d.chassis + ') to ' + (hub || d.to), savedAt: Date.now(),
-        payload: { id: d.id, problems: problems, sendOn: sendOnPicked(), photo: P.photo, signature: pad.toDataURL(), lat: P.lat, lng: P.lng, gpsNote: note, signedAt: Date.now(), dropAt: hub }
+        payload: { id: d.id, problems: problems, sendOn: sendOnPicked(), photo: P.shot ? P.shot.url() : '', signature: pad.toDataURL(), lat: P.lat, lng: P.lng, gpsNote: note, signedAt: Date.now(), dropAt: hub }
       };
       // Save on the phone first, so nothing is lost if the signal drops, then upload.
       Q.put(item).then(function () {
@@ -2199,18 +2205,73 @@ window.CK_BUILD = "2026-12-23T12:13:00.947Z";
       });
     };
   }
-  function resizeImage(file, max, q) {
+  function resizeImage(file, max, q) { return photoCanvas(file, max).then(function (c) { return c.toDataURL('image/jpeg', q); }); }
+  function photoCanvas(file, max) {
     return new Promise(function (resolve, reject) {
       var img = new Image();
       img.onload = function () {
         var s = Math.min(1, max / Math.max(img.width, img.height));
         var c = document.createElement('canvas'); c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
         c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-        URL.revokeObjectURL(img.src); resolve(c.toDataURL('image/jpeg', q));
+        URL.revokeObjectURL(img.src); resolve(c);
       };
       img.onerror = reject;
       img.src = URL.createObjectURL(file);
     });
+  }
+  /* ---- Photo stamp: a white strip with the logo, date and time, bike and route, added BELOW the photo so it hides nothing ---- */
+  function stampTime(t) {
+    var h = t.getHours();
+    return t.getDate() + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][t.getMonth()] + ' ' + t.getFullYear() + ', ' +
+      (h % 12 || 12) + ':' + ('0' + t.getMinutes()).slice(-2) + ' ' + (h < 12 ? 'AM' : 'PM');
+  }
+  /** A picture chosen from files can be old: then its own time is used, not the time it was chosen. */
+  function photoTime(file) {
+    var now = Date.now(), m = Number(file.lastModified) || 0;
+    return new Date(m > 1577836800000 && m < now - 600000 ? m : now);
+  }
+  function bikeStamp(d) { return d.model + ' ' + d.color + ' \u00b7 ' + (d.plate ? 'P:' : 'C:') + d.chassis; }
+  function uniq(a) { return a.filter(function (x, i) { return x && a.indexOf(x) === i; }); }
+  /** hub = the interchange branch chosen on the proof screen: the bike is really left there. */
+  function deliverStamp(items, hub) {
+    var from = uniq(items.map(function (d) { return d.from; })), to = hub || uniq(items.map(function (d) { return d.to; })).join(', ');
+    var who = uniq(items.map(function (d) { return d.driver; })).map(personName).join(', ') || personName(S.user.email);
+    return { bike: items.length === 1 ? bikeStamp(items[0]) : items.length + ' bikes', route: (from.length === 1 ? from[0] + ' \u2192 ' : 'To ') + to + ' \u00b7 ' + who };
+  }
+  function problemStamp(d, hub, who) {
+    return { problem: true, bike: 'PROBLEM \u00b7 ' + bikeStamp(d), route: d.from + ' \u2192 ' + (hub || d.to) + ' \u00b7 ' + personName(who || S.user.email) };
+  }
+  /** Gives { url() }: the photo with the strip. lines() is asked each time, so the strip follows a changed drop-off place. */
+  function stampPhoto(file, lines) {
+    var at = photoTime(file);
+    return photoCanvas(file, 1280).then(function (c) {
+      return { url: function () {
+        var out = c;
+        try { out = drawStamp(c, stampTime(at), lines()); } catch (e) { /* a photo without a strip is better than no photo */ }
+        return out.toDataURL('image/jpeg', 0.72);
+      } };
+    });
+  }
+  function drawStamp(c, time, l) {
+    var W = c.width, u = Math.min(W, c.height * 1.2) / 300, bar = Math.round(4 * u), sh = Math.round(82 * u), pad = 10 * u;
+    var o = document.createElement('canvas'); o.width = W; o.height = c.height + bar + sh;
+    var x = o.getContext('2d'), top = c.height + bar;
+    x.fillStyle = '#fff'; x.fillRect(0, 0, o.width, o.height);
+    x.drawImage(c, 0, 0);
+    x.fillStyle = '#e0202b'; x.fillRect(0, c.height, W, bar);
+    var logo = document.querySelector('.login-logo'), left = pad;
+    if (logo && logo.complete && logo.naturalWidth) {
+      var lw = 82 * u, lh = lw * logo.naturalHeight / logo.naturalWidth;
+      x.drawImage(logo, pad * 0.6, top + (sh - lh) / 2, lw, lh); left = pad * 0.6 + lw + 8 * u;
+    }
+    x.textBaseline = 'middle';
+    [[time, 700, 16.5, '#1b2430', 0.24], [l.bike, l.problem ? 700 : 400, 14, l.problem ? '#c8161f' : '#1b2430', 0.52], [l.route, 400, 14, '#1b2430', 0.78]].forEach(function (r) {
+      var size = r[2] * u, room = W - left - pad, set = function () { x.font = r[1] + ' ' + size + 'px "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif'; };
+      set(); var w = x.measureText(r[0]).width;
+      if (w > room) { size = Math.max(size * room / w, 8 * u); set(); }
+      x.fillStyle = r[3]; x.fillText(r[0], left, top + sh * r[4], room);
+    });
+    return o;
   }
   function signaturePad(canvas) {
     var ratio = Math.max(window.devicePixelRatio || 1, 1), ink = false, drawing = false, last = null;
@@ -2506,23 +2567,24 @@ window.CK_BUILD = "2026-12-23T12:13:00.947Z";
       '<label class="btn block" style="margin-top:6px"><span class="pwBtn">&#x1F4F7; Photo of the problem' + (needPhoto ? '' : ' (recommended)') + '</span><input class="pwPhoto hidden" type="file" accept="image/*" capture="environment"></label>' +
       '<img class="pwPrev photo-preview hidden" alt="Photo of the problem"></div>';
   }
-  function bindProb(root, needPhoto, onEdit, name) {
-    var photo = '', reminded = false, note = root.querySelector('.pwNote');
+  function bindProb(root, needPhoto, onEdit, name, lines) {
+    var photo = null, reminded = false, note = root.querySelector('.pwNote');
     Array.prototype.forEach.call(root.querySelectorAll('[data-pk]'), function (b) { b.onclick = function () { b.classList.toggle('on'); if (onEdit) onEdit(); }; });
     note.oninput = function () { if (onEdit) onEdit(); };
     root.querySelector('.pwPhoto').onchange = function (e) {
       var f = e.target.files[0]; if (!f) return;
-      resizeImage(f, 1280, 0.72).then(function (url) { photo = url; var i = root.querySelector('.pwPrev'); i.src = url; i.classList.remove('hidden'); })
+      stampPhoto(f, lines).then(function (s) { photo = s; redraw(); })
         .catch(function () { toast('Could not read the photo. Try again.', true); });
     };
-    return { get: function () {
+    var redraw = function () { if (photo) { var i = root.querySelector('.pwPrev'); i.src = photo.url(); i.classList.remove('hidden'); } };
+    return { redraw: redraw, get: function () {
       var types = Array.prototype.map.call(root.querySelectorAll('[data-pk].on'), function (b) { return b.getAttribute('data-pk'); });
       var pre = function (m) { return name ? name + ': ' + m : m.charAt(0).toUpperCase() + m.slice(1); };
       if (!types.length) { toast(pre('tap what kind of problem it is.'), true); root.scrollIntoView({ block: 'center' }); return null; }
       if (!note.value.trim()) { toast(pre('write what is wrong.'), true); note.focus(); return null; }
       if (!photo && needPhoto) { toast('Take a photo of the problem.', true); return null; }
       if (!photo && !reminded) { reminded = true; toast(pre('no photo of the problem yet. Take one, or tap Confirm again to go on without.'), true); root.scrollIntoView({ block: 'center' }); return null; }
-      return { types: types, note: note.value.trim(), photo: photo };
+      return { types: types, note: note.value.trim(), photo: photo ? photo.url() : '' };
     } };
   }
   /** On the proof screen: "has a problem" tick box; with several bikes, choose which ones. */
@@ -2535,18 +2597,18 @@ window.CK_BUILD = "2026-12-23T12:13:00.947Z";
         }).join('')) + '</div></div>';
   }
   /** get(): {} when there is no problem, { jobId: {types, note, photo} }, or null when something is missing. */
-  function bindProbAsk(items, pad) {
+  function bindProbAsk(items, pad, dropHub) {
     var body = $('prBody'), on = $('prOn'), forms = {}, one = items.length === 1;
     // The signature must cover what is written: writing after signing clears it.
     var edited = function () { if (pad.hasInk()) { pad.clear(); toast('Problem changed: please sign again below.', true); } };
     items.forEach(function (d) {
       var root = Array.prototype.filter.call(body.querySelectorAll('[data-pbike]'), function (x) { return x.getAttribute('data-pbike') === d.id; })[0];
       var tick = one ? null : Array.prototype.filter.call(body.querySelectorAll('[data-pbtick]'), function (x) { return x.getAttribute('data-pbtick') === d.id; })[0];
-      forms[d.id] = { f: bindProb(root, false, edited, one ? '' : d.chassis), tick: tick };
+      forms[d.id] = { f: bindProb(root, false, edited, one ? '' : d.chassis, function () { return problemStamp(d, dropHub(), d.driver); }), tick: tick };
       if (tick) tick.onchange = function () { root.classList.toggle('hidden', !tick.checked); edited(); };
     });
     on.onchange = function () { body.classList.toggle('hidden', !on.checked); edited(); };
-    return { get: function () {
+    return { redraw: function () { items.forEach(function (d) { forms[d.id].f.redraw(); }); }, get: function () {
       var out = {}, ids = !on.checked ? [] : items.map(function (d) { return d.id; }).filter(function (id) { return one || forms[id].tick.checked; });
       if (on.checked && !ids.length) { toast('Tick which bike has the problem.', true); return null; }
       for (var i = 0; i < ids.length; i++) { var v = forms[ids[i]].f.get(); if (!v) return null; out[ids[i]] = v; }
@@ -2560,7 +2622,7 @@ window.CK_BUILD = "2026-12-23T12:13:00.947Z";
       '<p class="muted" style="font-size:13px">It will be marked <b>reported later</b>, because it was not written before signing.' + (need ? ' A photo is needed.' : '') + '</p>' +
       '<div id="rpBox">' + probFields(need) + '</div>' +
       '<div class="foot"><button class="btn" data-close>Back</button><button class="btn danger" id="rpGo">Send report</button></div>');
-    var f = bindProb($('rpBox'), need);
+    var f = bindProb($('rpBox'), need, null, '', function () { return problemStamp(d, '', S.user.email); });
     $('rpGo').onclick = function () {
       var v = f.get(); if (!v) return;
       $('rpGo').disabled = true;
@@ -3263,7 +3325,7 @@ window.CK_BUILD = "2026-12-23T12:13:00.947Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '95';
+  var APP_VERSION = '96';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
