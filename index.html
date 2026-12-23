@@ -358,7 +358,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-23T05:23:40.202Z";
+window.CK_BUILD = "2026-12-23T06:11:08.081Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -1456,13 +1456,13 @@ window.CK_BUILD = "2026-12-23T05:23:40.202Z";
       '<button class="btn small" data-act="hold" data-id="' + esc(d.id) + '">' + (d.heldAt ? 'Kept where?' : 'Hold overnight') + '</button>' +
       '<button class="btn small" data-act="noload" data-id="' + esc(d.id) + '">Not loaded</button>';
     if (d.to === 'TBC' && mayChooseDest(d)) a = '<button class="btn small primary" data-act="dest" data-id="' + esc(d.id) + '">Set destination</button>' + a;
-    if (isMgr()) a += '<button class="btn small" data-act="edit" data-id="' + esc(d.id) + '">Edit details</button>' + (d.to === 'TBC' ? '' : '<button class="btn small" data-act="dest" data-id="' + esc(d.id) + '">Change destination</button>') + '<button class="btn small" data-act="driver" data-id="' + esc(d.id) + '">Change driver</button>';
+    if (isMgr()) a += '<button class="btn small" data-act="edit" data-id="' + esc(d.id) + '">Edit details</button>' + '<button class="btn small" data-act="driver" data-id="' + esc(d.id) + '">Change driver</button>';
     return a;
   }
   function schedActions(d) {
     var a = '<button class="btn small" data-act="deliver" data-id="' + esc(d.id) + '">Deliver with proof</button>';
     if (d.to === 'TBC' && mayChooseDest(d)) a = '<button class="btn small primary" data-act="dest" data-id="' + esc(d.id) + '">Set destination</button>' + a;
-    if (isMgr()) a += '<button class="btn small" data-act="edit" data-id="' + esc(d.id) + '">Edit details</button>' + (d.to === 'TBC' ? '' : '<button class="btn small" data-act="dest" data-id="' + esc(d.id) + '">Change destination</button>') + '<button class="btn small" data-act="driver" data-id="' + esc(d.id) + '">Change driver</button>' +
+    if (isMgr()) a += '<button class="btn small" data-act="edit" data-id="' + esc(d.id) + '">Edit details</button>' + '<button class="btn small" data-act="driver" data-id="' + esc(d.id) + '">Change driver</button>' +
       '<button class="btn small danger" data-act="unschedule" data-id="' + esc(d.id) + '">Remove from today</button>';
     return a;
   }
@@ -3261,7 +3261,7 @@ window.CK_BUILD = "2026-12-23T05:23:40.202Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '93';
+  var APP_VERSION = '94';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
