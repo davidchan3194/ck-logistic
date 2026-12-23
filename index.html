@@ -358,7 +358,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-23T19:58:18.041Z";
+window.CK_BUILD = "2026-12-23T20:09:35.201Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -1350,8 +1350,9 @@ window.CK_BUILD = "2026-12-23T19:58:18.041Z";
       else Object.keys(old).forEach(function (k) { d[k] = old[k]; });
       rerender(true);
     };
-    call(isNew ? 'addDelivery' : 'updateDelivery', p, true).then(function () {
-      toast('Saved'); afterWrite(); if (isNew && d.replan) planForm(d.replan);
+    call(isNew ? 'addDelivery' : 'updateDelivery', p, true).then(function (r) {
+      toast('Saved'); afterWrite();
+      if (isNew && d.replan) { if (r && r.id) d.replan.fill = (d.replan.fill || []).concat(r.id); planForm(d.replan); }
     }, function (e) {
       if (!e || !e.network) { undo(); deliveryForm(isNew ? Object.assign({ replan: d.replan }, p) : Object.assign({}, old, p)); return; }
       // No reply from Google: it may have saved anyway. Look at the sheet before deciding.
@@ -3118,7 +3119,7 @@ window.CK_BUILD = "2026-12-23T19:58:18.041Z";
     var mine = S.planRun = (S.planRun || 0) + 1, tries = 0;
     var gone = function () { return mine !== S.planRun || !$('plMsg'); };   // closed, or another one was started
     var ask = function () {
-      call('suggestTrips', { lorries: q.lorries, exclude: q.exclude, go: q.go, noLookup: tries >= 12 }, true).then(function (r) {
+      call('suggestTrips', { lorries: q.lorries, exclude: q.exclude, go: q.go, fill: q.fill, noLookup: tries >= 12 }, true).then(function (r) {
         if (gone()) return;
         if (r.more) { tries++; $('plMsg').textContent = 'Getting road distances from Google Maps (first time only)… ' + r.more + ' left.'; return ask(); }
         planShow(r, q);
@@ -3129,7 +3130,7 @@ window.CK_BUILD = "2026-12-23T19:58:18.041Z";
   /** Two shops side by side are one stop ("TPP + MFS"): say which shop each bike is at. */
   function planAt(s, shop) { return s.place.indexOf(' + ') > 0 ? ' at ' + shop : ''; }
   function planBig(b, t) { return b.big ? ' <span style="color:#92400e;font-weight:600">250cc+' + (t.big > 1 ? ' · ' + t.big + ' spaces' : '') + '</span>' : ''; }
-  function planBikeText(b) { return '<b>' + esc(b.chassis) + '</b> ' + esc(b.model + ' ' + b.color); }
+  function planBikeText(b) { return '<b>' + esc(b.chassis) + '</b> ' + esc(b.model + ' ' + b.color) + (b.show ? ' <span class="muted" style="font-size:12px">(display)</span>' : ''); }
   function planShare(t, day) {
     var m = day.split('-'), L = ['*' + m[2] + '/' + m[1] + '/' + m[0] + ' · ' + t.plate + ' · ' + t.driverName + '*'];
     t.stops.forEach(function (s, i) {
@@ -3161,7 +3162,8 @@ window.CK_BUILD = "2026-12-23T19:58:18.041Z";
       h += '<div class="warnbox" style="margin:12px 0 0"><b>' + esc(a.places.join(' + ')) + ': ' + (a.kind === 'big' ? '' : 'only ') + n + ' bike' + (n > 1 ? 's' : '') + ', about ' + a.km + ' km extra</b>' +
         a.bikes.map(function (b) { return '<div style="font-size:13px">' + planBikeText(b) + ' <span class="muted">' + esc(b.from) + ' → ' + esc(b.to) + '</span></div>'; }).join('') +
         '<div style="font-size:12.5px;margin:4px 0">' + (a.kind === 'big' ? 'Enough for the small lorry, but it has no time or space. The big lorry normally goes for 6 or more.' : 'A far trip needs 3 or more. ' + (a.branches.length ? 'Any display bike to add?' : '')) + ' If you do nothing, ' + (n > 1 ? 'they wait' : 'it waits') + ' in Pending.</div>' +
-        (a.kind === 'big' ? [] : a.branches).map(function (b) { return '<button class="btn small plDisp" data-b="' + esc(b) + '">+ Display bike to ' + esc(b) + '</button> '; }).join('') +
+        (a.kind === 'big' ? [] : a.shows || []).map(function (b) { return '<button class="btn small plShow" data-id="' + esc(b.id) + '"><span>+ Use waiting display bike ' + esc(b.chassis + ' ' + b.model + ' ' + b.color + ', ' + b.from + ' → ' + b.to) + '</span></button> '; }).join('') +
+        (a.kind === 'big' ? [] : a.branches).map(function (b) { return '<button class="btn small plDisp" data-b="' + esc(b) + '">+ New display bike to ' + esc(b) + '</button> '; }).join('') +
         '<button class="btn small plGoFar" data-i="' + i + '">' + (a.kind === 'big' ? 'Send the big lorry' : 'Go anyway') + '</button></div>';
     });
     r.trips.forEach(function (t, n) {
@@ -3202,7 +3204,9 @@ window.CK_BUILD = "2026-12-23T19:58:18.041Z";
     var changed = function () { if ($('plGo')) { $('plGo').disabled = true; $('plGo').textContent = 'Tap Make again first'; } };
     [].forEach.call(document.querySelectorAll('.plOn,.plDrv'), function (x) { x.onchange = changed; });
     [].forEach.call(document.querySelectorAll('.plB'), function (x) { x.onchange = function () { if (x.checked) delete out[x.value]; else out[x.value] = 1; }; });
-    var again = function (go) { return { lorries: settings(), exclude: Object.keys(out), go: (q.go || []).concat(go || []) }; };
+    var again = function (go) { return { lorries: settings(), exclude: Object.keys(out), go: (q.go || []).concat(go || []), fill: q.fill || [] }; };
+    // A display bike the office adds to fill a far trip counts like a normal bike for this plan.
+    [].forEach.call(document.querySelectorAll('.plShow'), function (x) { x.onclick = function () { var a = again(); a.fill = a.fill.concat(x.getAttribute('data-id')); planForm(a); }; });
     $('plAgain').onclick = function () { planForm(again()); };
     [].forEach.call(document.querySelectorAll('.plGoFar'), function (x) { x.onclick = function () { planForm(again(asks[Number(x.getAttribute('data-i'))].ids)); }; });
     [].forEach.call(document.querySelectorAll('.plDisp'), function (x) { x.onclick = function () { deliveryForm({ to: x.getAttribute('data-b'), remark: 'Display bike', replan: again() }); }; });
@@ -3446,7 +3450,7 @@ window.CK_BUILD = "2026-12-23T19:58:18.041Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '104';
+  var APP_VERSION = '105';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
