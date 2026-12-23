@@ -300,6 +300,18 @@
   .probgo.has { border-color: var(--bad); color: var(--bad); font-weight: 700; }
   nav#tabs .pbadge { position: absolute; top: -5px; left: 100%; margin-left: -8px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 9px; background: var(--bad); color: #fff; font-size: 10.5px; line-height: 16px; font-weight: 700; }
   nav#tabs button .ic { position: relative; }
+  .hbar { display: flex; gap: 6px; margin-bottom: 6px; }
+  .hbar > * { flex: 1 1 0; min-width: 0; }
+  .hbar input { margin-top: 0; padding: 8px 10px; }
+  .hsel { position: relative; display: flex; align-items: center; gap: 4px; margin: 0; padding: 8px 9px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink); font-size: 13px; font-weight: 500; }
+  .hsel span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hsel i { font-style: normal; color: var(--muted); font-size: 11px; }
+  .hsel select { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; opacity: 0; cursor: pointer; font-size: 16px; }
+  .hsel.on { border-color: var(--ink); background: var(--ink); color: #fff; }
+  .hsel.on i { color: #fff; }
+  .hsel:focus-within { outline: 2px solid #3b82f6; outline-offset: 1px; }
+  .hfound { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 2px 0 4px; font-size: 13px; }
+  .hclear { border: 0; background: none; padding: 4px 0 4px 8px; font: inherit; color: var(--bad); font-weight: 600; cursor: pointer; white-space: nowrap; }
   .chip.due { border-color: var(--warn); color: var(--warn); font-weight: 600; }
   .chip.due.on { background: var(--warn); border-color: var(--warn); color: #fff; }
   .ptable .tag.sysok { background: #e7f6ec; color: var(--ok); }
@@ -346,7 +358,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-22T23:10:35.996Z";
+window.CK_BUILD = "2026-12-23T03:11:22.739Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -2245,44 +2257,89 @@ window.CK_BUILD = "2026-12-22T23:10:35.996Z";
   }
 
   /* ---------------- History ---------------- */
-  var H = { q: '', from: '', to: '', items: null, total: 0, shown: 0, remote: false };
+  var H = { q: '', range: '30', from: '', to: '', fr: '', tp: '', items: null, total: 0, shown: 0, remote: false };
   var H_PAGE = 50;
   /** Branch Manager: "My branches" chosen in History (all branches otherwise). */
   function histMine() { return isRole('Branch Manager') && !!H.mine; }
   function renderHistory() {
     if (H.prob) return renderProblems();
     if (H.sys) return renderSystem();
-    if (!H.from) { H.to = S.today; H.from = shiftDate(S.today, -30); }
-    var h = probButton() + sysChips() + (isRole('Branch Manager') ? '<div class="chips"><span class="chip ' + (H.mine ? '' : 'on') + '" data-hm="">All branches</span><span class="chip ' + (H.mine ? 'on' : '') + '" data-hm="1">My branches</span></div>' : '') +
-      '<div class="toolbar"><input id="hQ" class="grow" placeholder="Filter: model, branch or salesman" value="' + esc(H.q) + '"></div>' +
-      '<p class="muted" style="font-size:12px;margin:-4px 0 6px">' + (isRole('Driver') ? 'Bikes you delivered' : 'Delivered and cancelled jobs') + ' between two dates. To find one bike by chassis or plate, use &#x1F50D; at the top.</p>' +
-      '<div class="row"><label>From<input id="hFrom" type="date" value="' + esc(H.from) + '"></label>' +
-      '<label>To<input id="hTo" type="date" value="' + esc(H.to) + '"></label></div>' +
-      '<button class="btn primary block" id="hGo">Search</button><div id="hRes" style="margin-top:12px"></div>';
-    $('view').innerHTML = h;
+    if (!H.range) H.range = '30';
+    histDates();
+    var sel = function (id, on, label, options) { return '<label class="hsel' + (on ? ' on' : '') + '"><span>' + esc(label) + '</span><i>&#x25BE;</i><select id="' + id + '" aria-label="' + esc(label) + '">' + options + '</select></label>'; };
+    var rn = HRANGE.filter(function (r) { return r[0] === H.range; })[0];
+    $('view').innerHTML = probButton() + sysChips() + (isRole('Branch Manager') ? '<div class="chips"><span class="chip ' + (H.mine ? '' : 'on') + '" data-hm="">All branches</span><span class="chip ' + (H.mine ? 'on' : '') + '" data-hm="1">My branches</span></div>' : '') +
+      '<div class="hbar">' + sel('hRange', H.range !== '30', rn[1], HRANGE.map(function (r) { return '<option value="' + r[0] + '"' + (r[0] === H.range ? ' selected' : '') + '>' + r[1] + '</option>'; }).join('')) +
+      sel('hFr', H.fr, 'From: ' + histPlaceName(H.fr), histPlaces('from', H.fr)) + sel('hTp', H.tp, 'To: ' + histPlaceName(H.tp), histPlaces('to', H.tp)) + '</div>' +
+      (H.range === 'own' ? '<div class="hbar"><input id="hFrom" type="date" aria-label="First date" value="' + esc(H.from) + '" max="' + esc(S.today) + '"><input id="hTo" type="date" aria-label="Last date" value="' + esc(H.to) + '" max="' + esc(S.today) + '"></div>' : '') +
+      '<div class="hbar"><input id="hQ" type="search" autocomplete="off" placeholder="Model, colour or salesman" aria-label="Model, colour or salesman" value="' + esc(H.q) + '"></div><div id="hRes"></div>';
     searchHistory();
+  }
+  var HRANGE = [['1', 'Today'], ['y', 'Yesterday'], ['7', '7 days'], ['30', '30 days'], ['own', 'My dates']];
+  /** The chosen range as two dates, worked out again each time so it is still right after midnight. */
+  function histDates() {
+    if (H.range === 'own') return;
+    H.to = H.range === 'y' ? shiftDate(S.today, -1) : S.today;
+    H.from = H.range === 'y' ? H.to : shiftDate(S.today, 1 - Number(H.range));
+  }
+  /* From / To filter: '' = all, '*' = any dealer (any place that is not one of our branches), else the exact place. */
+  function histPlaceName(v) { return !v ? 'all' : v === '*' ? 'dealers' : v; }
+  function histPlaceOk(place, want) { return !want || (want === '*' ? !isOurBranch(place) : place === want); }
+  function histPlaces(side, cur) {
+    var o = function (v, t) { return '<option value="' + esc(v) + '"' + (v === cur ? ' selected' : '') + '>' + esc(t) + '</option>'; };
+    var seen = {}, recent = [], rest = [];
+    S.deliveries.filter(histMayShow).forEach(function (d) { var p = d[side]; if (p && !isOurBranch(p) && !seen[p]) { seen[p] = 1; recent.push(p); } });
+    ((S.lists.dealers) || []).forEach(function (x) { if (!seen[x.label]) { seen[x.label] = 1; rest.push(x.label); } });
+    if (cur && cur !== '*' && !isOurBranch(cur) && !seen[cur]) recent.push(cur);
+    var g = function (t, l) { return l.length ? '<optgroup label="' + t + '">' + l.sort().map(function (p) { return o(p, p); }).join('') + '</optgroup>' : ''; };
+    return o('', side === 'from' ? 'From: all' : 'To: all') + o('*', 'Any dealer') + '<optgroup label="Branches">' + hubChoices().map(function (b) { return o(b, b); }).join('') + '</optgroup>' + g('Dealers used lately', recent) + g('Other dealers', rest);
+  }
+  function histMayShow(d) {
+    if (d.status !== 'Delivered' && d.status !== 'Cancelled') return false;
+    return !isRole('Driver') || (d.status === 'Delivered' && d.driver === S.user.email);   // a driver sees only their own deliveries
+  }
+  /** Every word must be found, in any order. A branch code (PP) must be a whole word, so it does not also find TPP. Same as historyWords_ on the server. */
+  function histWords(q) {
+    var words = q.toUpperCase().split(/\s+/).filter(Boolean);
+    return function (d) {
+      if (!words.length) return true;
+      var hay = [d.model, d.color, d.chassis, d.from, d.to, d.salesman, personName(d.salesman)].join(' ').toUpperCase(), parts = hay.split(/[^A-Z0-9]+/);
+      return words.every(function (w) { return isOurBranch(w) ? parts.indexOf(w) >= 0 : hay.indexOf(w) >= 0; });
+    };
   }
   /* Speed: the phone already holds every delivery of the last 45 days (RECENT_DAYS on the server),
    * so searches inside that window are answered on the phone at once. Older dates ask the server. */
   var LOCAL_DAYS = 44;
+  function histLocal() { return !!H.from && H.from >= shiftDate(S.today, -LOCAL_DAYS); }
+  function histAsk(offset) { return { q: H.q, from: H.from, to: H.to, fromPlace: H.fr || '', toPlace: H.tp || '', mine: histMine(), offset: offset, limit: H_PAGE }; }
   function searchHistory() {
-    H.q = $('hQ').value.trim(); H.from = $('hFrom').value; H.to = $('hTo').value;
-    if (H.from && H.from >= shiftDate(S.today, -LOCAL_DAYS)) {
-      var q = H.q.toUpperCase();
+    clearTimeout(H.timer);
+    H.q = $('hQ').value.trim(); histDates();
+    var no = H.no = (H.no || 0) + 1;   // an older answer that comes back late is dropped
+    if (histLocal()) {
+      var word = histWords(H.q);
       var res = S.deliveries.filter(function (d) {
-        if (d.status !== 'Delivered' && d.status !== 'Cancelled') return false;
+        if (!histMayShow(d)) return false;
         var day = d.deliveryDate || d.dateAdded;
         if (day < H.from || (H.to && day > H.to)) return false;
-        if (isRole('Driver') && (d.status !== 'Delivered' || d.driver !== S.user.email)) return false;   // a driver sees only their own deliveries
         if (histMine() && !inMyBranches(d)) return false;
-        return !q || [d.model, d.color, d.chassis, d.from, d.to, d.salesman].join(' ').toUpperCase().indexOf(q) >= 0;
+        return histPlaceOk(d.from, H.fr) && histPlaceOk(d.to, H.tp) && word(d);
       }).sort(histOrder);
       H.items = res; H.total = res.length; H.shown = H_PAGE; H.remote = false;
       return drawHistory();
     }
-    H.remote = true;
-    call('history', { q: H.q, from: H.from, to: H.to, mine: histMine(), offset: 0, limit: H_PAGE }).then(function (r) { H.items = r.items; H.total = r.total; H.shown = H_PAGE; drawHistory(); });
+    H.remote = true; H.items = []; H.total = 0;
+    $('hRes').innerHTML = '<div class="empty">Loading older bikes…</div>';
+    call('history', histAsk(0), true).then(function (r) {
+      if (no !== H.no) return;
+      H.items = r.items; H.total = r.total; H.shown = H_PAGE;
+      if ($('hRes')) drawHistory();
+    }, function () {
+      if (no === H.no && $('hRes')) $('hRes').innerHTML = '<div class="empty">Could not load older bikes.<br><button class="btn" id="hRetry" style="margin-top:10px">Try again</button></div>';
+    });
   }
+  function histFiltered() { return !!(H.q || H.fr || H.tp || H.range !== '30'); }
+  function clearHistory() { H.q = H.fr = H.tp = ''; H.range = '30'; renderHistory(); }
   /** Newest day first. In a day: latest delivery first, then those without a time, cancelled last; same time = branch order, then chassis. Same as historyOrder_ on the server. */
   function histOrder(a, b) {
     var can = function (d) { return d.status === 'Cancelled' ? 1 : 0; };
@@ -2363,13 +2420,17 @@ window.CK_BUILD = "2026-12-22T23:10:35.996Z";
     if (H.shown < H.items.length) { H.shown += H_PAGE; return drawHistory(true); }
     if (!H.remote || H.items.length >= H.total) return;
     var b = $('hMore'); if (b) { b.disabled = true; b.textContent = 'Loading…'; }
-    call('history', { q: H.q, from: H.from, to: H.to, mine: histMine(), offset: H.items.length, limit: H_PAGE }).then(function (r) {
+    var no = H.no;
+    call('history', histAsk(H.items.length)).then(function (r) {
+      if (no !== H.no) return;
       var seen = {}; H.items.forEach(function (x) { seen[x.id] = 1; });
       H.items = H.items.concat(r.items.filter(function (x) { return !seen[x.id]; })); H.total = r.total; H.shown += H_PAGE; drawHistory(true);
     });
   }
   document.addEventListener('input', function (e) {
-    if (e.target && e.target.id === 'hQ' && $('hFrom') && $('hFrom').value >= shiftDate(S.today, -LOCAL_DAYS)) searchHistory();
+    if (!e.target || e.target.id !== 'hQ') return;
+    clearTimeout(H.timer);
+    if (histLocal()) searchHistory(); else H.timer = setTimeout(function () { if ($('hQ')) searchHistory(); }, 700);
   });
   var WDAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   function dayLabel(iso) {
@@ -2379,7 +2440,7 @@ window.CK_BUILD = "2026-12-22T23:10:35.996Z";
   /** Compact History: one row per job, grouped by day, H_PAGE at a time. Tap a row for details (and Fix details). */
   function drawHistory(keepScroll) {
     var show = H.items.slice(0, H.shown), more = H.total - show.length;
-    var h = '<div class="muted" style="margin-bottom:8px">' + H.total + ' found' + (more > 0 ? ' · showing ' + show.length : '') + ' · tap a row for details</div>';
+    var h = '<div class="muted hfound"><span>' + H.total + ' found' + (more > 0 ? ' · showing ' + show.length : '') + ' · tap a row for details</span>' + (histFiltered() ? '<button class="hclear" id="hClear">Clear filter</button>' : '') + '</div>';
     // Counts per day over everything loaded, so a day header is right even when only part of it is shown yet.
     var cnt = {}; H.items.forEach(function (d) { var k = d.deliveryDate || d.dateAdded; cnt[k] = cnt[k] || { del: 0, can: 0 }; cnt[k][d.status === 'Cancelled' ? 'can' : 'del']++; });
     var day = '', open = false;
@@ -3066,7 +3127,8 @@ window.CK_BUILD = "2026-12-22T23:10:35.996Z";
     if (t.id === 'scanBtn') return scanForm();
     if (t.id === 'planBtn') return planForm({});
     if (t.id === 'schedBtn') return scheduleForm();
-    if (t.id === 'hGo') return searchHistory();
+    if (t.id === 'hRetry') return searchHistory();
+    if (t.id === 'hClear') return clearHistory();
     if (t.id === 'mineChip') { S.mineOnly = !S.mineOnly; return renderPending(); }
     if (t.id === 'myPin') return myPinForm();
     if (t.id === 'logoutBtn') return logout(false);
@@ -3114,7 +3176,7 @@ window.CK_BUILD = "2026-12-22T23:10:35.996Z";
       return what === 'photo' ? problemPhoto(pr) : what === 'bike' ? viewDelivery(byId(pr.job)) : answerForm(pr, what === 'solve');
     }
     var hm = t.closest('[data-hm]');
-    if (hm) { H.mine = !!hm.getAttribute('data-hm'); H.q = $('hQ').value.trim(); H.from = $('hFrom').value; H.to = $('hTo').value; return renderHistory(); }
+    if (hm) { H.mine = !!hm.getAttribute('data-hm'); H.q = $('hQ').value.trim(); return renderHistory(); }
     var hrow = t.closest('tr[data-hrow]');
     if (hrow && t.closest('td.ck')) return;
     if (hrow) {
@@ -3160,6 +3222,18 @@ window.CK_BUILD = "2026-12-22T23:10:35.996Z";
     }
   });
   document.addEventListener('change', function (e) {
+    var hid = e.target.id;
+    if (hid === 'hRange' || hid === 'hFr' || hid === 'hTp') {
+      H[hid === 'hRange' ? 'range' : hid === 'hFr' ? 'fr' : 'tp'] = e.target.value;
+      H.q = $('hQ').value.trim(); renderHistory(); $(hid).focus();
+      return;
+    }
+    if (hid === 'hFrom' || hid === 'hTo') {
+      var v = e.target.value;
+      if (!/^20[2-9]\d-/.test(v) || v > S.today) { if (!v) e.target.value = hid === 'hFrom' ? H.from : H.to; return; }   // still typing the year
+      if (hid === 'hFrom') { H.from = v; if (H.to < v) $('hTo').value = H.to = v; } else { H.to = v; if (H.from > v) $('hFrom').value = H.from = v; }
+      return searchHistory();
+    }
     if (e.target.classList && e.target.classList.contains('sel')) {
       var id = e.target.getAttribute('data-id');
       if (e.target.checked) S.selected[id] = 1; else delete S.selected[id];
@@ -3183,7 +3257,7 @@ window.CK_BUILD = "2026-12-22T23:10:35.996Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '90';
+  var APP_VERSION = '91';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
