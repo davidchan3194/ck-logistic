@@ -358,7 +358,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-23T12:49:15.027Z";
+window.CK_BUILD = "2026-12-23T12:56:19.116Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -2219,7 +2219,7 @@ window.CK_BUILD = "2026-12-23T12:49:15.027Z";
       img.src = URL.createObjectURL(file);
     });
   }
-  /* ---- Photo stamp: a see-through white strip with the logo, date and time, bike and route, over the bottom of the photo (the photo keeps its size) ---- */
+  /* ---- Photo stamp: no background, only the logo, date and time, bike and route, over the bottom of the photo (the photo keeps its size) ---- */
   function stampTime(t) {
     var h = t.getHours();
     return t.getDate() + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][t.getMonth()] + ' ' + t.getFullYear() + ', ' +
@@ -2252,29 +2252,42 @@ window.CK_BUILD = "2026-12-23T12:49:15.027Z";
       } };
     });
   }
-  var STAMP_WHITE = 0.5;   // 0 = clear, 1 = solid white
+  /** The logo without its white background, with a white edge so it shows on any floor. */
+  function logoCut(logo, w, h, edge) {
+    var m = Math.ceil(edge) + 1, mk = function () { var k = document.createElement('canvas'); k.width = Math.ceil(w) + 2 * m; k.height = Math.ceil(h) + 2 * m; return k; };
+    var ink = mk(), x = ink.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, ink.width, ink.height); x.drawImage(logo, m, m, w, h);
+    var im = x.getImageData(0, 0, ink.width, ink.height), p = im.data;
+    for (var i = 0; i < p.length; i += 4) {
+      var al = 255 - Math.min(p[i], p[i + 1], p[i + 2]); if (al < 24) al = 0;   // white = clear
+      for (var j = 0; j < 3 && al; j++) p[i + j] = Math.max(0, 255 - (255 - p[i + j]) * 255 / al);
+      p[i + 3] = al;
+    }
+    x.putImageData(im, 0, 0);
+    var white = mk(), y = white.getContext('2d'); y.drawImage(ink, 0, 0); y.globalCompositeOperation = 'source-in'; y.fillStyle = '#fff'; y.fillRect(0, 0, white.width, white.height);
+    var out = mk(), z = out.getContext('2d');
+    for (var k = 0; k < 16; k++) z.drawImage(white, Math.cos(k * Math.PI / 8) * edge, Math.sin(k * Math.PI / 8) * edge);
+    z.drawImage(ink, 0, 0);
+    return { c: out, m: m };
+  }
   function drawStamp(c, time, l) {
-    var W = c.width, u = Math.min(W, c.height) / 300, bar = Math.round(3 * u), sh = Math.round(57 * u), pad = 10 * u;
+    var W = c.width, u = Math.min(W, c.height) / 300, sh = Math.round(57 * u), pad = 10 * u;
     var o = document.createElement('canvas'); o.width = W; o.height = c.height;
-    var x = o.getContext('2d'), top = c.height - sh;
+    var x = o.getContext('2d'), top = c.height - sh - Math.round(3 * u);
     x.drawImage(c, 0, 0);
-    x.fillStyle = 'rgba(255,255,255,' + STAMP_WHITE + ')'; x.fillRect(0, top, W, sh);
-    x.fillStyle = '#e0202b'; x.fillRect(0, top - bar, W, bar);
     var logo = document.querySelector('.login-logo'), left = pad;
     if (logo && logo.complete && logo.naturalWidth) {
-      var lw = 62 * u, lh = lw * logo.naturalHeight / logo.naturalWidth;
-      x.globalCompositeOperation = 'multiply';   // the logo's white background disappears
-      x.drawImage(logo, pad * 0.6, top + (sh - lh) / 2, lw, lh);
-      x.globalCompositeOperation = 'source-over'; left = pad * 0.6 + lw + 8 * u;
+      var lw = 62 * u, lh = lw * logo.naturalHeight / logo.naturalWidth, g = logoCut(logo, lw, lh, 1.3 * u);
+      x.drawImage(g.c, pad * 0.6 - g.m, top + (sh - lh) / 2 - g.m);
+      left = pad * 0.6 + lw + 8 * u;
     }
-    x.textBaseline = 'middle';
-    [[time, 700, 14.5, '#0b1118', 0.22], [l.bike, l.problem ? 700 : 400, 12.5, l.problem ? '#b80d17' : '#0b1118', 0.52], [l.route, 400, 12.5, '#0b1118', 0.8]].forEach(function (r) {
-      var size = r[2] * u, room = W - left - pad, set = function () { x.font = r[1] + ' ' + size + 'px "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif'; };
+    x.textBaseline = 'middle'; x.lineJoin = 'round';
+    // White words with a dark edge (PROBLEM: red with a white edge) can be read on a light and on a dark floor.
+    [[time, 700, 14.5, 0.22], [l.bike, l.problem ? 700 : 600, 12.5, 0.52, l.problem], [l.route, 600, 12.5, 0.8]].forEach(function (r) {
+      var size = r[2] * u, room = W - left - pad, y = top + sh * r[3], set = function () { x.font = r[1] + ' ' + size + 'px "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif'; };
       set(); var w = x.measureText(r[0]).width;
       if (w > room) { size = Math.max(size * room / w, 8 * u); set(); }
-      var y = top + sh * r[4];
-      x.lineJoin = 'round'; x.lineWidth = 2.4 * u; x.strokeStyle = 'rgba(255,255,255,.75)'; x.strokeText(r[0], left, y, room);   // light edge: readable on a dark floor
-      x.fillStyle = r[3]; x.fillText(r[0], left, y, room);
+      x.lineWidth = 3 * u; x.strokeStyle = r[4] ? '#fff' : 'rgba(0,0,0,.85)'; x.strokeText(r[0], left, y, room);
+      x.fillStyle = r[4] ? '#d0101b' : '#fff'; x.fillText(r[0], left, y, room);
     });
     return o;
   }
@@ -3330,7 +3343,7 @@ window.CK_BUILD = "2026-12-23T12:49:15.027Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '98';
+  var APP_VERSION = '99';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
