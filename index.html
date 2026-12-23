@@ -358,7 +358,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-23T13:16:58.929Z";
+window.CK_BUILD = "2026-12-23T13:50:38.494Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -765,7 +765,7 @@ window.CK_BUILD = "2026-12-23T13:16:58.929Z";
   }
   /** For a picked-up bike: where it is kept overnight, and a red warning once it has waited more than one night. */
   function heldBadge(d) {
-    if (isTomorrow(d)) return '<span class="badge via">Tomorrow</span> ';
+    if (isTomorrow(d)) return '<span class="badge via">' + esc(cap1(planWord(planDayOf(d)))) + '</span> ';
     if (d.status !== 'In Transit') return '';
     var since = d.heldSince || d.tripStartedAt || '';
     var nights = daysSince(since.slice(0, 10));
@@ -1351,9 +1351,9 @@ window.CK_BUILD = "2026-12-23T13:16:58.929Z";
       rerender(true);
     };
     call(isNew ? 'addDelivery' : 'updateDelivery', p, true).then(function () {
-      toast('Saved'); afterWrite();
+      toast('Saved'); afterWrite(); if (isNew && d.replan) planForm(d.replan);
     }, function (e) {
-      if (!e || !e.network) { undo(); deliveryForm(isNew ? p : Object.assign({}, old, p)); return; }
+      if (!e || !e.network) { undo(); deliveryForm(isNew ? Object.assign({ replan: d.replan }, p) : Object.assign({}, old, p)); return; }
       // No reply from Google: it may have saved anyway. Look at the sheet before deciding.
       toast('Checking whether it was saved…');
       load(true, true).then(function () {
@@ -1413,7 +1413,7 @@ window.CK_BUILD = "2026-12-23T13:16:58.929Z";
         '</div><input style="flex:1" class="stopIn" data-id="' + esc(d.id) + '" inputmode="numeric" value="' + stopOf[d.to] + '"></div>';
     });
     openModal('<h3>Add ' + items.length + ' to today</h3>' +
-      '<p class="muted" style="font-size:12px;margin:0 0 8px">Planned from 4pm onwards = for tomorrow. They stay on the driver\'s list overnight.</p>' +
+      '<p class="muted" style="font-size:12px;margin:0 0 8px">Planned from 4pm onwards = for the next working day. They stay on the driver\'s list until then.</p>' +
       '<label>Driver<select id="sDriver">' + opts(drivers, '', 'Choose driver') + '</select></label>' +
       '<p class="muted" style="font-size:12px;margin:10px 0 0">Stop number = delivery order (1 = first stop). Bikes for the last stop are loaded first. Via = the driver drops the bike at that branch; the next leg then shows in Pending.</p>' + h +
       '<div class="foot"><button class="btn" data-close>Back</button><button class="btn primary" id="sGo">Schedule</button></div>');
@@ -1429,17 +1429,28 @@ window.CK_BUILD = "2026-12-23T13:16:58.929Z";
       Array.prototype.forEach.call(document.querySelectorAll('.viaIn'), function (s) { if (s.value !== s.getAttribute('data-was')) { vias[s.getAttribute('data-id')] = s.value; nv++; } });
       call('scheduleToday', nv ? { ids: ids, driver: driver, stops: stops, vias: vias } : { ids: ids, driver: driver, stops: stops }).then(function (res) {
         ids.forEach(function (id) { delete S.selected[id]; }); // they have left Pending: untick them
-        closeModal(); toast(res && res.tomorrow ? 'Planned for tomorrow' : 'Added to today'); afterWrite();
+        closeModal(); toast(res && res.tomorrow ? 'Planned for ' + (res.when || 'tomorrow') : 'Added to today'); afterWrite();
       });
     };
   }
 
   /* ---------------- Today ---------------- */
-  /** Planned at or after 4pm today and not started: for tomorrow. The server's 2am reset keeps these (NEXT_DAY_FROM in Code.js). */
-  function isTomorrow(d) {
-    var at = d.scheduledAt || '';
-    return d.status === 'Scheduled' && at.slice(0, 10) === S.today && at.slice(11, 16) >= (S.nextDayFrom || '16:00');
+  /** The working day a scheduled bike is for: from 4pm the next day; Sundays and company holidays are skipped. Same as planFor_ in Plan.js. */
+  function planDayOf(d) {
+    var at = d.scheduledAt || '', day = at.slice(0, 10), L = S.lists || {}, hol = L.holidays || [], rest = L.restDays || [];
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return '';
+    if (at.slice(11, 16) >= (S.nextDayFrom || '16:00')) day = shiftDate(day, 1);
+    var off = function (x) { return rest.indexOf(new Date(x + 'T00:00:00Z').getUTCDay()) >= 0 || hol.some(function (h) { return h.date === x; }); };
+    for (var i = 0; i < 60 && off(day); i++) day = shiftDate(day, 1);
+    return day;
   }
+  /** Not started and for a later day (tomorrow, or Monday when planned on Saturday evening). The server's 2am reset keeps these. */
+  function isTomorrow(d) { return d.status === 'Scheduled' && planDayOf(d) > S.today; }
+  function planWord(day) {
+    var n = Math.round((Date.parse(day) - Date.parse(S.today)) / 864e5);
+    return n <= 0 ? 'today' : n === 1 ? 'tomorrow' : n < 7 ? ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][new Date(day + 'T00:00:00Z').getUTCDay()] : shortDate(day);
+  }
+  function cap1(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
   /** Start trip takes today's bikes first; tomorrow's only when nothing else is left to load. */
   function tripBikes(list) {
     var s = list.filter(function (d) { return d.status === 'Scheduled'; }), now = s.filter(function (d) { return !isTomorrow(d); });
@@ -1573,8 +1584,9 @@ window.CK_BUILD = "2026-12-23T13:16:58.929Z";
       [false, true].forEach(function (tm) {
         var part = sched.filter(function (d) { return isTomorrow(d) === tm; });
         if (!part.length) return;
-        h += '<h2>' + (tm ? 'For tomorrow' : 'Scheduled') + ' <span class="count">(' + part.length + ')</span></h2>';
-        if (tm) h += '<div style="margin:0 0 10px">' + waButton(todayText(part, shiftDate(S.today, 1)), '&#x1F4AC; Share tomorrow\'s list', 'small') + '</div>';
+        var pday = tm ? planDayOf(part[0]) : '', word = tm ? planWord(pday) : '';
+        h += '<h2>' + (tm ? 'For ' + esc(word) : 'Scheduled') + ' <span class="count">(' + part.length + ')</span></h2>';
+        if (tm) h += '<div style="margin:0 0 10px">' + waButton(todayText(part, pday), '&#x1F4AC; Share ' + esc(word) + '\'s list', 'small') + '</div>';
         if (!cards) h += todayTable(part, 'sched');
         else part.forEach(function (d) { h += card(d, { stop: true, actions: todayRO() ? '' : schedActions(d) }); });
       });
@@ -1583,7 +1595,7 @@ window.CK_BUILD = "2026-12-23T13:16:58.929Z";
     Object.keys(S.dsel).forEach(function (id) { if (!list.some(function (d) { return d.id === id; })) delete S.dsel[id]; });
     var nTick = Object.keys(S.dsel).length;
     var trip = tripBikes(sched), tripTm = trip.length && isTomorrow(trip[0]);
-    var tripB = sched.length && isRole('Driver', 'Admin', 'Sub Admin') ? '<button class="btn primary" id="tripBtn">Start trip' + (isMgr() && S.todayDriver !== 'ALL' && S.todayDriver !== '-' ? ' for ' + esc(shortName(S.todayDriver)) : '') + ' (' + trip.length + (tripTm ? ' for tomorrow)' : ' bikes loaded)') + '</button>' : '';
+    var tripB = sched.length && isRole('Driver', 'Admin', 'Sub Admin') ? '<button class="btn primary" id="tripBtn">Start trip' + (isMgr() && S.todayDriver !== 'ALL' && S.todayDriver !== '-' ? ' for ' + esc(shortName(S.todayDriver)) : '') + ' (' + trip.length + (tripTm ? ' for ' + esc(planWord(planDayOf(trip[0]))) + ')' : ' bikes loaded)') + '</button>' : '';
     var bulkB = nTick ? '<button class="btn ok" id="bulkBtn">Deliver ' + nTick + ' ticked (one proof)</button>' : '';
     if (tripB || bulkB) h += '<div class="stickybar">' + (bulkB || tripB) + '</div>';
     if (doneToday.length) {
@@ -1865,7 +1877,7 @@ window.CK_BUILD = "2026-12-23T13:16:58.929Z";
           '<span><b>' + esc(x.chassis) + '</b> ' + esc(x.model + ' ' + x.color) + ' <span class="muted">' + esc(x.from) + ' → ' + esc(x.to) + '</span></span></label>';
       }).join('') +
       '<button class="btn primary block" id="nlSched" style="margin-top:12px">Keep on ' + (isMgr() ? 'the driver\'s' : 'my') + ' list</button>' +
-      '<p class="muted" style="font-size:12px;margin:4px 0 0">Back to Scheduled, same driver and stop. From 4pm it is planned for tomorrow.</p>' +
+      '<p class="muted" style="font-size:12px;margin:4px 0 0">Back to Scheduled, same driver and stop. From 4pm it is planned for the next working day.</p>' +
       (isMgr() ? '<button class="btn block" id="nlPend" style="margin-top:12px">Back to Pending</button><p class="muted" style="font-size:12px;margin:4px 0 0">Taken off the driver\'s list.</p>' : '') +
       '<div class="foot"><button class="btn" data-close>Back</button></div>');
     var boxes = [].slice.call(document.querySelectorAll('#modalBody .nl'));
@@ -1875,7 +1887,7 @@ window.CK_BUILD = "2026-12-23T13:16:58.929Z";
       if (!ids.length) { toast('Tick the bikes that are not on the lorry.', true); return; }
       closeModal();
       call('notLoaded', { ids: ids, to: to }).then(function (r) {
-        toast(ids.length + (ids.length > 1 ? ' bikes' : ' bike') + (to === 'PENDING' ? ' back to Pending' : r && r.tomorrow ? ' planned for tomorrow' : ' back to Scheduled')); afterWrite();
+        toast(ids.length + (ids.length > 1 ? ' bikes' : ' bike') + (to === 'PENDING' ? ' back to Pending' : r && r.tomorrow ? ' planned for ' + (r.when || 'tomorrow') : ' back to Scheduled')); afterWrite();
       });
     };
     $('nlSched').onclick = function () { send('SCHEDULED'); };
@@ -1966,7 +1978,7 @@ window.CK_BUILD = "2026-12-23T13:16:58.929Z";
     if (!list.length) h += '<div class="empty">Nothing scheduled to load.</div>';
     var tm = list.filter(isTomorrow);
     list.forEach(function (d) { if (!isTomorrow(d)) h += card(d, { stop: true }); });
-    if (tm.length) h += '<h2>For tomorrow <span class="count">(' + tm.length + ')</span></h2>' + tm.map(function (d) { return card(d, { stop: true }); }).join('');
+    if (tm.length) h += '<h2>For ' + esc(planWord(planDayOf(tm[0]))) + ' <span class="count">(' + tm.length + ')</span></h2>' + tm.map(function (d) { return card(d, { stop: true }); }).join('');
     $('view').innerHTML = h;
   }
 
@@ -2955,6 +2967,7 @@ window.CK_BUILD = "2026-12-23T13:16:58.929Z";
     if (!S.notes.length) h += '<div class="empty">No tasks.</div>';
     if (isRole('Driver', 'Admin')) h += expenseList();
     if (isRole('Admin')) h += vehicleList();
+    if (isMgr()) h += holidayList();
     if (isRole('Admin')) h += '<h2>Daily summary email</h2><p class="muted" style="font-size:13px">Sent every day at about 6pm: delivered, pending, late and urgent jobs, held bikes and expenses. ' +
       'It goes to all admins, or to the emails in the sheet\'s Settings tab, row "Daily summary to". Set row "Daily summary" to No to stop it.</p>' +
       '<button class="btn block" id="sumBtn">Email me today\'s summary now</button>';
@@ -3033,6 +3046,24 @@ window.CK_BUILD = "2026-12-23T13:16:58.929Z";
     });
     return h + '<button class="btn block" id="vehAdd">+ Add vehicle</button>';
   }
+  /** Company holidays: the lorries do not run, so planned bikes wait for the next working day. */
+  function holidayList() {
+    var hs = ((S.lists && S.lists.holidays) || []).filter(function (x) { return x.date >= S.today; });
+    var h = '<h2>Company holidays</h2><p class="muted" style="font-size:13px">No lorry on these days. Bikes planned before a holiday wait for the next working day. Sundays are off already.</p>';
+    hs.forEach(function (x) {
+      h += '<div class="card"><div class="main"><div class="title">' + esc(dayDate(x.date)) + '</div>' + (x.name ? '<div class="sub">' + esc(x.name) + '</div>' : '') + '</div><button class="btn small danger" data-holdel="' + esc(x.date) + '">Remove</button></div>';
+    });
+    return h + '<button class="btn block" id="holAdd">+ Add holiday</button>';
+  }
+  function dayDate(iso) { return ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(iso + 'T00:00:00Z').getUTCDay()] + ' ' + shortDate(iso) + '/' + iso.slice(0, 4); }
+  function holidayForm() {
+    openModal('<h3>Add holiday</h3><label>Date<input id="hDate" type="date" min="' + esc(S.today) + '"></label><label>Name (optional)<input id="hName" maxlength="60" placeholder="e.g. Chinese New Year"></label>' +
+      '<div class="foot"><button class="btn" data-close>Close</button><button class="btn primary" id="hSave">Save</button></div>');
+    $('hSave').onclick = function () {
+      if (!$('hDate').value) { toast('Choose the date.', true); return; }
+      call('saveHoliday', { date: $('hDate').value, name: $('hName').value.trim() }).then(function () { closeModal(); toast('Holiday saved'); afterWrite(); });
+    };
+  }
   function vehicleForm(v) {
     var isNew = !v; v = v || {};
     openModal('<h3>' + (isNew ? 'Add vehicle' : 'Edit ' + esc(v.plate)) + '</h3>' +
@@ -3055,7 +3086,7 @@ window.CK_BUILD = "2026-12-23T13:16:58.929Z";
     var mine = S.planRun = (S.planRun || 0) + 1, tries = 0;
     var gone = function () { return mine !== S.planRun || !$('plMsg'); };   // closed, or another one was started
     var ask = function () {
-      call('suggestTrips', { lorries: q.lorries, exclude: q.exclude, noLookup: tries >= 12 }, true).then(function (r) {
+      call('suggestTrips', { lorries: q.lorries, exclude: q.exclude, go: q.go, noLookup: tries >= 12 }, true).then(function (r) {
         if (gone()) return;
         if (r.more) { tries++; $('plMsg').textContent = 'Getting road distances from Google Maps (first time only)… ' + r.more + ' left.'; return ask(); }
         planShow(r, q);
@@ -3083,7 +3114,7 @@ window.CK_BUILD = "2026-12-23T13:16:58.929Z";
     var out = {};   // unticked bikes
     (q.exclude || []).forEach(function (id) { out[id] = 1; });
     var total = r.trips.reduce(function (n, t) { return n + t.bikes; }, 0);
-    var h = '<h3>&#x2728; Suggested trips · ' + (r.tomorrow ? 'tomorrow ' : 'today ') + esc(shortDate(r.day)) + '</h3>' +
+    var h = '<h3>&#x2728; Suggested trips · ' + esc(r.when || (r.tomorrow ? 'tomorrow' : 'today')) + ' ' + esc(shortDate(r.day)) + '</h3>' +
       '<div class="hubbox">' + r.lorries.map(function (x) {
         return '<div style="margin:4px 0 8px"><label class="urgbox" style="margin:0"><input type="checkbox" class="plOn" data-p="' + esc(x.plate) + '" style="width:auto"' + (x.on ? ' checked' : '') + '> ' + esc(x.plate) +
           '<span class="muted" style="font-weight:400;font-size:12px">&nbsp;' + (x.base ? 'base ' + esc(x.base) : '') + (x.capacity ? ' · ' + x.capacity + ' bikes' : '') + '</span></label>' +
@@ -3091,6 +3122,16 @@ window.CK_BUILD = "2026-12-23T13:16:58.929Z";
           (x.problem ? '<div style="color:#b91c1c;font-size:12.5px">' + esc(x.problem) + '</div>' : '') + '</div>';
       }).join('') + '<button class="btn small" id="plAgain">Make again</button></div>';
     if (!r.trips.length) h += '<p class="muted">Tick at least one lorry and fix what is shown in red, then tap Make again.</p>';
+    // Far trips with too few bikes: the office decides.
+    var asked = {}, asks = r.ask || [];
+    asks.forEach(function (a, i) {
+      var n = a.ids.length; a.ids.forEach(function (id) { asked[id] = 1; });
+      h += '<div class="warnbox" style="margin:12px 0 0"><b>' + esc(a.places.join(' + ')) + ': ' + (a.kind === 'big' ? '' : 'only ') + n + ' bike' + (n > 1 ? 's' : '') + ', about ' + a.km + ' km extra</b>' +
+        a.bikes.map(function (b) { return '<div style="font-size:13px">' + planBikeText(b) + ' <span class="muted">' + esc(b.from) + ' → ' + esc(b.to) + '</span></div>'; }).join('') +
+        '<div style="font-size:12.5px;margin:4px 0">' + (a.kind === 'big' ? 'Enough for the small lorry, but it has no time or space. The big lorry normally goes for 6 or more.' : 'A far trip needs 3 or more. ' + (a.branches.length ? 'Any display bike to add?' : '')) + ' If you do nothing, ' + (n > 1 ? 'they wait' : 'it waits') + ' in Pending.</div>' +
+        (a.kind === 'big' ? [] : a.branches).map(function (b) { return '<button class="btn small plDisp" data-b="' + esc(b) + '">+ Display bike to ' + esc(b) + '</button> '; }).join('') +
+        '<button class="btn small plGoFar" data-i="' + i + '">' + (a.kind === 'big' ? 'Send the big lorry' : 'Go anyway') + '</button></div>';
+    });
     r.trips.forEach(function (t, n) {
       h += '<h2 style="margin-top:16px">&#x1F69A; ' + esc(t.plate) + ' · ' + esc(t.driverName) + '</h2>';
       if (!t.stops.length) { h += '<p class="muted">No bikes for this lorry.</p>'; return; }
@@ -3106,12 +3147,14 @@ window.CK_BUILD = "2026-12-23T13:16:58.929Z";
             '<span>&#x2B07; Drop ' + planBikeText(b) + planBig(b, t) + '<b>' + esc(planAt(s, b.to)) + '</b>' + (b.urgent ? ' <b style="color:#b91c1c">URGENT</b>' : '') + ' <span class="muted">from ' + esc(b.from) + '</span></span></label>';
         });
         s.pick.forEach(function (b) { h += '<div style="margin:4px 0;font-size:13px">&#x2B06; Load ' + planBikeText(b) + planBig(b, t) + '<b>' + esc(planAt(s, b.from)) + '</b> <span class="muted">to ' + esc(b.to) + '</span></div>'; });
-        if (s.lunch) h += '<div class="muted" style="font-size:12px">&#x1F37D; Lunch, 1 hour</div>';
+        if (s.open) h += '<div style="font-size:12px;color:#92400e">&#x23F3; Closed for a break, start at ' + esc(s.open) + (s.lunch ? ' (lunch here)' : '') + '</div>';
+        else if (s.lunch) h += '<div class="muted" style="font-size:12px">&#x1F37D; Lunch, 1 hour</div>';
         h += '</div>';
       });
       h += waButton(planShare(t, r.day), '&#x1F4AC; Send route to ' + esc(t.driverName), 'small');
     });
-    if (r.left.length) h += '<h2 style="margin-top:16px">Not included <span class="count">(' + r.left.length + ')</span></h2><div class="bulklist" style="max-height:none">' + r.left.map(function (b) {
+    var left = r.left.filter(function (b) { return !asked[b.id]; });
+    if (left.length) h += '<h2 style="margin-top:16px">Not included <span class="count">(' + left.length + ')</span></h2><div class="bulklist" style="max-height:none">' + left.map(function (b) {
       return '<div>' + planBikeText(b) + ' <span class="muted">' + esc(b.from) + ' → ' + esc(b.to) + '</span><br><span style="color:#92400e">' + esc(b.why) + '</span></div>';
     }).join('') + '</div>';
     r.notes.forEach(function (x) { h += '<p class="muted" style="font-size:12px;margin:6px 0 0">' + esc(x) + '</p>'; });
@@ -3127,7 +3170,10 @@ window.CK_BUILD = "2026-12-23T13:16:58.929Z";
     var changed = function () { if ($('plGo')) { $('plGo').disabled = true; $('plGo').textContent = 'Tap Make again first'; } };
     [].forEach.call(document.querySelectorAll('.plOn,.plDrv'), function (x) { x.onchange = changed; });
     [].forEach.call(document.querySelectorAll('.plB'), function (x) { x.onchange = function () { if (x.checked) delete out[x.value]; else out[x.value] = 1; }; });
-    $('plAgain').onclick = function () { planForm({ lorries: settings(), exclude: Object.keys(out) }); };
+    var again = function (go) { return { lorries: settings(), exclude: Object.keys(out), go: (q.go || []).concat(go || []) }; };
+    $('plAgain').onclick = function () { planForm(again()); };
+    [].forEach.call(document.querySelectorAll('.plGoFar'), function (x) { x.onclick = function () { planForm(again(asks[Number(x.getAttribute('data-i'))].ids)); }; });
+    [].forEach.call(document.querySelectorAll('.plDisp'), function (x) { x.onclick = function () { deliveryForm({ to: x.getAttribute('data-b'), remark: 'Display bike', replan: again() }); }; });
     if ($('plGo')) $('plGo').onclick = function () {
       var trips = r.trips.map(function (t) {
         var o = { plate: t.plate, driver: t.driver, ids: [], stops: {}, routes: {} };
@@ -3140,7 +3186,7 @@ window.CK_BUILD = "2026-12-23T13:16:58.929Z";
       if (!trips.length) { toast('No bikes ticked.', true); return; }
       $('plGo').disabled = true;
       call('applyTrips', { day: r.day, trips: trips }).then(function (x) {
-        closeModal(); toast(x.count + (x.count > 1 ? ' bikes' : ' bike') + ' planned for ' + (x.tomorrow ? 'tomorrow' : 'today')); S.selected = {}; afterWrite();
+        closeModal(); toast(x.count + (x.count > 1 ? ' bikes' : ' bike') + ' planned for ' + (x.when || (x.tomorrow ? 'tomorrow' : 'today'))); S.selected = {}; afterWrite();
       }).catch(function () { if ($('plGo')) $('plGo').disabled = false; });
     };
   }
@@ -3244,6 +3290,8 @@ window.CK_BUILD = "2026-12-23T13:16:58.929Z";
     if (t.id === 'uAdd') return userForm(null);
     if (t.id === 'expBtn' || t.id === 'expBtn2') return expenseForm();
     if (t.id === 'vehAdd') return vehicleForm(null);
+    if (t.id === 'holAdd') return holidayForm();
+    if (t.hasAttribute('data-holdel')) { t.disabled = true; return call('removeHoliday', { date: t.getAttribute('data-holdel') }).then(function () { toast('Holiday removed'); afterWrite(); }, function () { t.disabled = false; }); }
     if (t.id === 'sumBtn') return call('sendSummary', {}).then(function (r) { toast('Sent to ' + r.to.join(', ')); });
     var vb = t.closest('[data-veh]');
     if (vb) { var pl = vb.getAttribute('data-veh'); return vehicleForm(((S.lists && S.lists.vehicles) || []).filter(function (v) { return v.plate === pl; })[0]); }
@@ -3366,7 +3414,7 @@ window.CK_BUILD = "2026-12-23T13:16:58.929Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '101';
+  var APP_VERSION = '102';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
