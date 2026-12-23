@@ -358,7 +358,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-23T19:17:10.042Z";
+window.CK_BUILD = "2026-12-23T19:58:18.041Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -2766,19 +2766,23 @@ window.CK_BUILD = "2026-12-23T19:17:10.042Z";
     if (c && Date.now() - c.at < 120000) return;
     fetchStats(month).catch(function () { /* shown on demand */ });
   }
-  function renderStats(month) {
+  function renderStats(month, again) {
     month = month || S.today.slice(0, 7);
-    $('view').innerHTML = '<div class="toolbar"><label class="grow">Month<input id="stMonth" type="month" value="' + esc(month) + '"></label>' +
+    if (!again) $('view').innerHTML = '<div class="toolbar"><label class="grow">Month<input id="stMonth" type="month" value="' + esc(month) + '"></label>' +
       '<span id="stNote" class="muted" style="font-size:12px"></span></div><div id="stRes"></div>';
     $('stMonth').onchange = function () { renderStats(this.value); };
     var c = statsStore()[month];
-    if (c) drawStats(c.s); else $('stRes').innerHTML = '<div class="empty">Loading stats…</div>';
-    if (c && Date.now() - c.at < 60000) return; // fresh enough
-    spin(true); $('stNote').textContent = c ? 'Updating…' : '';
+    if (again) c = null; else if (c) drawStats(c.s); else $('stRes').innerHTML = '<div class="empty">Loading stats…</div>';
+    if (c && Date.now() - c.at < 60000 && !(c.s.distance && c.s.distance.pending)) return; // fresh enough
+    spin(true); if (!again) $('stNote').textContent = c ? 'Updating…' : '';
     fetchStats(month).then(function (s) {
       spin(false);
       if (S.tab !== 'stats' || !$('stMonth') || $('stMonth').value !== month) return;
-      $('stNote').textContent = ''; drawStats(s);
+      drawStats(s);
+      // Some road distances are looked up a few per request: ask again until all are there, so the km are complete.
+      var more = s.distance && s.distance.pending;
+      $('stNote').textContent = more ? 'Looking up road km, ' + more + ' to go…' : '';
+      if (more && (again || 0) < 8) renderStats(month, (again || 0) + 1);
     }, function () { spin(false); if ($('stNote')) $('stNote').textContent = c ? 'Showing saved numbers' : ''; });
   }
   function drawStats(s) {
@@ -2803,6 +2807,9 @@ window.CK_BUILD = "2026-12-23T19:17:10.042Z";
         '<h2>Delivered to branch</h2>' + (s.byTo.length ? bars(s.byTo) : '<div class="empty">None this month.</div>') +
         '<h2>Delivered from branch</h2>' + (s.byFrom.length ? bars(s.byFrom) : '<div class="empty">None this month.</div>') +
         '<h2>Top models</h2>' + (s.byModel.length ? bars(s.byModel) : '<div class="empty">None this month.</div>');
+      Array.prototype.forEach.call(document.querySelectorAll('#stRes [data-day]'), function (r) {
+        r.onclick = function () { var n = r.nextElementSibling, open = n.classList.toggle('hidden'); r.querySelector('.dayTog').textContent = open ? '▸' : '▾'; };
+      });
     })();
   }
 
@@ -2819,7 +2826,8 @@ window.CK_BUILD = "2026-12-23T19:17:10.042Z";
       tile(nz(t.bikesPerDay), 'Bikes per working day') +
       tile(t.hours + ' h', 'On the road (trip start → last drop)') +
       tile(nz(t.minsPerStop, ' min'), 'Average time per stop') +
-      tile(t.km + ' km', 'Driven, est. (Google Maps, return)') +
+      tile(t.km + ' km', 'Driven, est. (lorry routes)') +
+      tile(nz(t.kmPerBike, ' km'), 'Km per bike (lower = fuller lorries)') +
       tile(rm2(t.expense), 'Expenses logged' + (t.fuelLitres ? ' · ' + t.fuelLitres + ' L fuel' : '')) +
       tile(t.costPerBike === null ? '–' : rm2(t.costPerBike), 'Expenses per bike') +
       tile(t.costPerKm === null ? '–' : rm2(t.costPerKm), 'Expenses per km (real)') +
@@ -2837,6 +2845,19 @@ window.CK_BUILD = "2026-12-23T19:17:10.042Z";
       return '<div class="bar-row"><div class="k">' + esc(keyF(x)) + '</div><div class="track"><div class="fill" style="width:' + (100 * v / max) + '%"></div></div><div class="n">' + (fmt ? fmt(v) : v) + '</div></div>';
     }).join('') + '</div>';
   }
+  /** The route counted for each lorry on one day: base, stops in order, back to base. */
+  function dayRoutes(list) {
+    return '<div style="white-space:normal;max-width:82vw;position:sticky;left:10px;font-size:13px;line-height:1.55">' + list.map(function (r) {
+      return '<div style="margin:4px 0 8px"><b>' + esc(r.plate || 'No lorry chosen') + '</b>' + (r.drivers ? ' · ' + esc(r.drivers) : '') + ' · <b>' + f1(r.km) + ' km</b> · ' + r.bikes + (r.bikes === 1 ? ' bike' : ' bikes') + '<br>' +
+        r.stops.map(function (s, i) {
+          var w = [s.drop ? 'drop ' + s.drop : '', s.pick ? 'load ' + s.pick : ''].filter(String).join(', ');
+          return (i ? ' <span class="muted">→ ' + f1(s.km) + ' km →</span> ' : '') + '<span class="nowrap">' + esc(s.place) + (w ? ' <span class="muted">(' + w + ')</span>' : '') + '</span>';
+        }).join('') +
+        (r.noBase ? '<br><span class="muted">This lorry has no base in the Vehicles list, so the day starts and ends at the first pick-up.</span>' : '') +
+        (r.est ? '<br><span class="muted">One road here has no Google Maps km yet, so it is a rough guess.</span>' : '') +
+        (r.missed ? '<br><span class="muted">' + r.missed + (r.missed === 1 ? ' bike is' : ' bikes are') + ' not in this route: no distance yet.</span>' : '') + '</div>';
+    }).join('') + '</div>';
+  }
   function logisticsDetail(L) {
     if (!L) return '';
     var h = '';
@@ -2848,23 +2869,24 @@ window.CK_BUILD = "2026-12-23T19:17:10.042Z";
       h += '<div class="tscroll"><table class="ptable stat"><thead><tr><th>Day</th><th class="num">New</th><th class="num">Bikes</th><th class="num">Trips</th>' +
         '<th class="num">Hours</th><th class="num">Km</th><th class="num">Fuel</th><th class="num">Toll</th><th class="num">Other</th><th class="num">Total RM</th><th class="num">Open</th></tr></thead><tbody>';
       days.slice().reverse().forEach(function (d) {
-        h += '<tr><td class="nowrap">' + esc(d.date.slice(8)) + ' ' + esc(d.weekday) + '</td><td class="num">' + (d.added || '·') + '</td><td class="num"><b>' + (d.bikes || '·') + '</b></td>' +
+        var way = d.routes && d.routes.length;
+        h += '<tr' + (way ? ' data-day="1" style="cursor:pointer"' : '') + '><td class="nowrap">' + (way ? '<span class="dayTog">▸</span> ' : '') + esc(d.date.slice(8)) + ' ' + esc(d.weekday) + '</td><td class="num">' + (d.added || '·') + '</td><td class="num"><b>' + (d.bikes || '·') + '</b></td>' +
           '<td class="num">' + (d.trips || '·') + '</td><td class="num">' + (d.hours ? f1(d.hours) : '·') + '</td><td class="num">' + (d.km ? f1(d.km) : '·') + (d.kmUnknown ? '*' : '') + '</td>' +
           '<td class="num">' + (d.fuel ? d.fuel.toFixed(2) : '·') + '</td><td class="num">' + (d.toll ? d.toll.toFixed(2) : '·') + '</td><td class="num">' + (d.otherExp ? d.otherExp.toFixed(2) : '·') + '</td>' +
-          '<td class="num"><b>' + (d.expense ? d.expense.toFixed(2) : '·') + '</b></td><td class="num">' + nz(d.backlog) + '</td></tr>';
+          '<td class="num"><b>' + (d.expense ? d.expense.toFixed(2) : '·') + '</b></td><td class="num">' + nz(d.backlog) + '</td></tr>' + (way ? '<tr class="hidden"><td colspan="11">' + dayRoutes(d.routes) + '</td></tr>' : '');
       });
       var t = L.totals;
       h += '<tr class="total"><td>Total</td><td class="num">' + t.added + '</td><td class="num">' + t.bikes + '</td><td class="num">' + t.trips + '</td><td class="num">' + f1(t.hours) + '</td><td class="num">' + f1(t.km) + '</td>' +
         '<td></td><td></td><td></td><td class="num">' + t.expense.toFixed(2) + '</td><td></td></tr></tbody></table></div>' +
-        '<p class="muted" style="font-size:12px">New = requests added that day. Open = jobs still waiting at the end of the day. * some bikes have no distance yet.</p>';
+        '<p class="muted" style="font-size:12px">New = requests added that day. Open = jobs still waiting at the end of the day. Tap a day to see each lorry\'s route. * some bikes have no distance yet.</p>';
     }
     // Vehicles
     if (L.vehicles.length) {
       h += '<h2>By vehicle</h2><div class="tscroll"><table class="ptable stat"><thead><tr><th>Vehicle</th><th class="num">Trips</th><th class="num">Bikes</th><th class="num">Bikes / trip</th>' +
-        '<th class="num">Load</th><th class="num">Hours</th><th class="num">Km</th><th class="num">Fuel RM</th><th class="num">Litres</th><th class="num">All RM</th><th class="num">RM / km</th></tr></thead><tbody>';
+        '<th class="num">Load</th><th class="num">Hours</th><th class="num">Km</th><th class="num">Km / bike</th><th class="num">Fuel RM</th><th class="num">Litres</th><th class="num">All RM</th><th class="num">RM / km</th></tr></thead><tbody>';
       L.vehicles.forEach(function (v) {
         h += '<tr><td class="nowrap"><b>' + esc(v.name) + '</b></td><td class="num">' + v.trips + '</td><td class="num">' + v.bikes + '</td><td class="num">' + nz(v.bikesPerTrip) + '</td>' +
-          '<td class="num">' + (v.loadPct === null ? '–' : v.loadPct + '%') + '</td><td class="num">' + f1(v.hours) + '</td><td class="num">' + f1(v.km) + '</td><td class="num">' + v.fuel.toFixed(2) + '</td>' +
+          '<td class="num">' + (v.loadPct === null ? '–' : v.loadPct + '%') + '</td><td class="num">' + f1(v.hours) + '</td><td class="num">' + f1(v.km) + '</td><td class="num">' + nz(v.kmPerBike) + '</td><td class="num">' + v.fuel.toFixed(2) + '</td>' +
           '<td class="num">' + (v.litres || '–') + '</td><td class="num"><b>' + v.expense.toFixed(2) + '</b></td><td class="num">' + (v.costPerKm === null ? '–' : v.costPerKm.toFixed(2)) + '</td></tr>';
       });
       h += '</tbody></table></div><p class="muted" style="font-size:12px">Load = bikes per trip compared with what the vehicle can carry.</p>';
@@ -2894,27 +2916,29 @@ window.CK_BUILD = "2026-12-23T19:17:10.042Z";
     h += '<p class="muted" style="font-size:12px;margin-top:12px">Every bike, trip and day since the start is in the Google Sheet tabs Report_Jobs, Report_Trips and Report_Daily, rebuilt each night (or sheet menu CK Logistic → Rebuild report tabs now). Filter or pivot them for any period.</p>';
     return h;
   }
-  /** Distance and rough cost: each delivery counted as a return trip (From -> To and back). */
+  /** Distance and rough cost, from the lorry routes (Routes.js). */
   function rm(n) { return n === null || n === undefined ? '–' : 'RM ' + Number(n).toFixed(2); }
   function km(n) { return n === null || n === undefined ? '–' : (Math.round(n * 10) / 10) + ' km'; }
   function distanceSection(ds) {
     if (!ds) return '';
     var h = '<h2>Distance and cost</h2>' +
-      '<div class="tiles"><div class="tile"><div class="v">' + km(ds.km) + '</div><div class="l">Driven, return trips (' + ds.known + ' deliveries)</div></div>' +
+      '<div class="tiles"><div class="tile"><div class="v">' + km(ds.km) + '</div><div class="l">Driven by the lorries (' + ds.known + ' bikes)</div></div>' +
       '<div class="tile"><div class="v">' + (ds.rate === null ? '–' : rm(ds.cost)) + '</div><div class="l">' +
       (ds.rate === null ? 'Rough cost: type the cost per km in the sheet\'s Settings tab' : 'Rough cost at ' + rm(ds.rate) + ' per km') + '</div></div></div>';
+    h += '<p class="muted" style="font-size:13px">Each lorry is followed through its day: base, stops in the order delivered, back to base. Every road is counted once, however many bikes are on it. It is an estimate: detours are not in it.</p>';
+    if (ds.old) h += '<p class="muted" style="font-size:13px">' + ds.old + (ds.old === 1 ? ' bike has' : ' bikes have') + ' no driver or no delivery time, so no route can be followed. ' + (ds.old === 1 ? 'It is' : 'They are') + ' not in the km.</p>';
     if (ds.unknown) h += '<p class="muted" style="font-size:13px">' + ds.unknown + ' deliver' + (ds.unknown === 1 ? 'y has' : 'ies have') +
-      ' no distance yet' + (ds.pending ? ' (still looking some up, open Stats again in a minute)' : '') +
+      ' no distance yet' + (ds.pending ? ' (still looking some up, the page updates by itself)' : '') +
       '. Add the missing address (Branches or Dealers tab) or type the km in the Distances tab.</p>';
     if (!ds.byRoute.length) return h;
     h += '<div class="tscroll"><table class="ptable stat"><thead><tr><th>Route</th><th class="num">Jobs</th><th class="num">One way</th>' +
-      '<th class="num">Total km</th>' + (ds.rate === null ? '' : '<th class="num">Cost</th>') + '</tr></thead><tbody>';
+      '<th class="num">Share of km</th>' + (ds.rate === null ? '' : '<th class="num">Cost</th>') + '</tr></thead><tbody>';
     ds.byRoute.forEach(function (r) {
       h += '<tr><td class="nowrap">' + esc(r.route) + '</td><td class="num">' + r.n + '</td><td class="num">' + km(r.oneWay) + '</td>' +
         '<td class="num">' + (r.km === null ? '<span class="muted" title="' + esc(r.note) + '">?</span>' : km(r.km)) + '</td>' +
         (ds.rate === null ? '' : '<td class="num">' + rm(r.cost) + '</td>') + '</tr>';
     });
-    h += '<tr class="total"><td>Total</td><td class="num">' + (ds.known + ds.unknown) + '</td><td></td><td class="num">' + km(ds.km) + '</td>' +
+    h += '<tr class="total"><td>Total</td><td class="num">' + (ds.known + ds.unknown + (ds.old || 0)) + '</td><td></td><td class="num">' + km(ds.km) + '</td>' +
       (ds.rate === null ? '' : '<td class="num">' + rm(ds.cost) + '</td>') + '</tr></tbody></table></div>';
     return h;
   }
@@ -3422,7 +3446,7 @@ window.CK_BUILD = "2026-12-23T19:17:10.042Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '103';
+  var APP_VERSION = '104';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
