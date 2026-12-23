@@ -358,7 +358,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-23T04:26:17.606Z";
+window.CK_BUILD = "2026-12-23T05:23:40.202Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -1208,6 +1208,8 @@ window.CK_BUILD = "2026-12-23T04:26:17.606Z";
   function deliveryForm(d) {
     d = d || {};
     var L = S.lists;
+    var planned = d.status === 'Scheduled' || d.status === 'In Transit';
+    var tell = !planned ? '' : [d.driver, d.salesman].filter(function (e, i, a) { return e && e !== S.user.email && a.indexOf(e) === i; }).map(personName).join(' and ');
     var canScan = 'BarcodeDetector' in window;
     openModal('<h3>' + (d.id ? 'Edit delivery' : 'New delivery') + '</h3>' +
       '<label>Motor model<input id="fModel" list="dlModel" maxlength="40" autocapitalize="characters" autocomplete="off" placeholder="Type model" value="' + esc(d.model || '') + '"></label>' +
@@ -1225,6 +1227,8 @@ window.CK_BUILD = "2026-12-23T04:26:17.606Z";
       '<div class="row" style="align-items:flex-end"><label>Needed by <span class="muted" style="font-weight:400">(optional)</span><input id="fNeed" type="date" min="' + esc(S.today) + '" value="' + esc(d.neededBy || '') + '"></label>' +
       '<label class="urgbox"><input type="checkbox" id="fUrgent" style="width:auto"' + (d.urgent ? ' checked' : '') + '> Urgent</label></div>' +
       '<label>Remark <span id="fRemTag" class="muted" style="font-weight:400"></span><textarea id="fRemark" maxlength="500">' + esc(d.remark || '') + '</textarea></label>' +
+      (planned ? '<p class="muted" style="font-size:12px">It stays in Today with the same driver.' + (tell ? ' ' + esc(tell) + ' will be told if the bike, From or To changes.' : '') +
+        (d.legOf ? ' The trip before this one keeps its old details; correct it in History with Fix details if needed.' : '') + '</p>' : '') +
       '<div id="fWarn" class="warnbox hidden"></div>' +
       '<div class="foot"><button class="btn" data-close>Close</button><button class="btn primary" id="fSave">Save</button></div>');
     var warned = '';
@@ -1452,13 +1456,13 @@ window.CK_BUILD = "2026-12-23T04:26:17.606Z";
       '<button class="btn small" data-act="hold" data-id="' + esc(d.id) + '">' + (d.heldAt ? 'Kept where?' : 'Hold overnight') + '</button>' +
       '<button class="btn small" data-act="noload" data-id="' + esc(d.id) + '">Not loaded</button>';
     if (d.to === 'TBC' && mayChooseDest(d)) a = '<button class="btn small primary" data-act="dest" data-id="' + esc(d.id) + '">Set destination</button>' + a;
-    if (isMgr()) a += '<button class="btn small" data-act="bike" data-id="' + esc(d.id) + '">Change chassis</button>' + (d.to === 'TBC' ? '' : '<button class="btn small" data-act="dest" data-id="' + esc(d.id) + '">Change destination</button>') + '<button class="btn small" data-act="driver" data-id="' + esc(d.id) + '">Change driver</button>';
+    if (isMgr()) a += '<button class="btn small" data-act="edit" data-id="' + esc(d.id) + '">Edit details</button>' + (d.to === 'TBC' ? '' : '<button class="btn small" data-act="dest" data-id="' + esc(d.id) + '">Change destination</button>') + '<button class="btn small" data-act="driver" data-id="' + esc(d.id) + '">Change driver</button>';
     return a;
   }
   function schedActions(d) {
     var a = '<button class="btn small" data-act="deliver" data-id="' + esc(d.id) + '">Deliver with proof</button>';
     if (d.to === 'TBC' && mayChooseDest(d)) a = '<button class="btn small primary" data-act="dest" data-id="' + esc(d.id) + '">Set destination</button>' + a;
-    if (isMgr()) a += '<button class="btn small" data-act="bike" data-id="' + esc(d.id) + '">Change chassis</button>' + (d.to === 'TBC' ? '' : '<button class="btn small" data-act="dest" data-id="' + esc(d.id) + '">Change destination</button>') + '<button class="btn small" data-act="driver" data-id="' + esc(d.id) + '">Change driver</button>' +
+    if (isMgr()) a += '<button class="btn small" data-act="edit" data-id="' + esc(d.id) + '">Edit details</button>' + (d.to === 'TBC' ? '' : '<button class="btn small" data-act="dest" data-id="' + esc(d.id) + '">Change destination</button>') + '<button class="btn small" data-act="driver" data-id="' + esc(d.id) + '">Change driver</button>' +
       '<button class="btn small danger" data-act="unschedule" data-id="' + esc(d.id) + '">Remove from today</button>';
     return a;
   }
@@ -1849,46 +1853,6 @@ window.CK_BUILD = "2026-12-23T04:26:17.606Z";
       if (to === d.to && !thenTo(d)) { toast('This bike is already going to ' + to + '.', true); return; }
       closeModal();
       call('setDestination', { id: d.id, to: to }).then(function () { toast('Destination set: ' + to); afterWrite(); });
-    };
-  }
-  /** Today, Admin / Sub Admin: wrong chassis typed, or the driver takes another bike. Driver, stop and route stay. */
-  function bikeForm(d) {
-    var plate = !!d.plate, orig = String(d.chassis || '').toUpperCase(), warned = '';
-    var tell = [d.driver, d.salesman].filter(function (e, i, a) { return e && e !== S.user.email && a.indexOf(e) === i; }).map(personName);
-    openModal('<h3>Change chassis</h3><p>' + esc(d.from + ' → ' + (thenTo(d) || d.to)) + (d.driver ? ' · ' + esc(personName(d.driver)) : '') + '<br>Now: <b>' + esc(d.chassis) + '</b> ' + esc(d.model + ' ' + d.color) + '</p>' +
-      '<label for="bCh">New chassis or no. plate <span class="muted" id="bCount" style="float:right;font-weight:400"></span></label>' + idPick('bIdt', plate) +
-      '<input id="bCh" autocapitalize="characters" autocomplete="off" maxlength="20" value="' + esc(d.chassis) + '">' +
-      '<div class="row"><label>Model<input id="bMo" maxlength="40" autocapitalize="characters" autocomplete="off" value="' + esc(d.model) + '"></label>' +
-      '<label>Colour<input id="bCo" maxlength="40" autocapitalize="characters" autocomplete="off" value="' + esc(d.color) + '"></label></div>' +
-      '<p class="muted" style="font-size:12px">Driver, stop and destination stay the same.' + (tell.length ? ' ' + esc(tell.join(' and ')) + ' will be told.' : '') +
-      (d.legOf ? ' The trip before this one keeps the old chassis; correct it in History with Fix details if needed.' : '') + '</p>' +
-      '<div id="bWarn" class="warnbox hidden"></div><div class="foot"><button class="btn" data-close>Back</button><button class="btn primary" id="bGo">Save</button></div>');
-    var val = function () { return $('bCh').value.toUpperCase().replace(/\s+/g, ''); };
-    var ok = function (v) { return idOk(v, plate) || (v === orig && plate === !!d.plate); };
-    var count = function () {
-      var v = val(); if (v !== $('bCh').value) $('bCh').value = v;
-      $('bCount').textContent = plate ? (ok(v) ? 'plate OK' : 'e.g. WXY1234') : v.length + ' / 6'; $('bCount').style.color = ok(v) ? 'var(--ok)' : 'var(--bad)';
-      warned = ''; $('bWarn').classList.add('hidden'); $('bGo').textContent = 'Save';
-    };
-    $('bCh').addEventListener('input', count); $('bMo').addEventListener('input', count);
-    wireIdPick('bIdt', function (p) { plate = p; count(); $('bCh').focus(); });
-    count(); $('bCh').focus(); $('bCh').select();
-    $('bGo').onclick = function () {
-      var v = val(), mo = $('bMo').value.trim().toUpperCase(), co = $('bCo').value.trim().toUpperCase();
-      if (!v || !mo || !co) { toast('Fill in model, colour and chassis.', true); return; }
-      if (!ok(v)) { toast(plate ? 'No. plate must be 2 to 10 letters and numbers, e.g. WXY1234.' : 'Chassis must be exactly 6 letters or numbers (you entered ' + v.length + '). For a number plate, tap "No. plate".', true); $('bCh').focus(); return; }
-      if (v === orig && mo === d.model && co === d.color && plate === !!d.plate) { toast('Nothing was changed.', true); return; }
-      var same = S.deliveries.filter(function (x) { return x.id !== d.id && isOpen(x) && chKey(x.chassis) === chKey(v); })[0];
-      if (same && (v !== orig || mo !== d.model) && !warned) {
-        warned = '1';
-        $('bWarn').innerHTML = '&#x26A0; <b>' + esc(same.chassis + ' ' + same.model + ' ' + same.color) + '</b> already has an open job: ' + esc(same.from + ' → ' + (thenTo(same) || same.to)) + ' (' + esc(same.status) + ').' +
-          (!same.model || same.model === mo ? '<br>It is the same bike. Cancel or change that job first.' : '<br>If it is really a different bike, tap Save anyway.');
-        $('bWarn').classList.remove('hidden');
-        if (!same.model || same.model === mo) warned = ''; else $('bGo').textContent = 'Save anyway';
-        return;
-      }
-      $('bGo').disabled = true;
-      call('changeBike', { id: d.id, chassis: v, model: mo, color: co, idType: plate ? 'Plate' : 'Chassis' }).then(function () { closeModal(); toast('Changed to ' + v); afterWrite(); }, function () { if ($('bGo')) $('bGo').disabled = false; });
     };
   }
   /** Start trip tapped by mistake, or a bike was left behind. Shows every bike of the same trip; this one is ticked. */
@@ -3248,7 +3212,6 @@ window.CK_BUILD = "2026-12-23T04:26:17.606Z";
       if (a === 'noload') return notLoadedForm(d);
       if (a === 'notdup') { if (!d) return; call('notDouble', { id: d.id }).then(function () { closeModal(); toast('Marked as not a double.'); afterWrite(); }); return; }
       if (a === 'dest') return destForm(d);
-      if (a === 'bike') return bikeForm(d);
       if (a === 'driver') return driverForm(d);
       if (a === 'view' || a === 'viewh') return viewDelivery(d);
       if (a === 'recv') return receiveForm([d]);
@@ -3298,7 +3261,7 @@ window.CK_BUILD = "2026-12-23T04:26:17.606Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '92';
+  var APP_VERSION = '93';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
