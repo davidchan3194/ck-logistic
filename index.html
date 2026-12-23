@@ -358,7 +358,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-23T13:50:38.494Z";
+window.CK_BUILD = "2026-12-23T19:17:10.042Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -2231,7 +2231,7 @@ window.CK_BUILD = "2026-12-23T13:50:38.494Z";
       img.src = URL.createObjectURL(file);
     });
   }
-  /* ---- Photo stamp: no background, only the logo (left corner) and, in the right corner, date and time, bike and route, over the bottom of the photo (the photo keeps its size) ---- */
+  /* ---- Photo stamp: no background, like a scanner app: a small CK mark, a thin line, then date and time, bike and route, all in the right corner, over the bottom of the photo (the photo keeps its size) ---- */
   function stampTime(t) {
     var h = t.getHours();
     return t.getDate() + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][t.getMonth()] + ' ' + t.getFullYear() + ', ' +
@@ -2292,36 +2292,44 @@ window.CK_BUILD = "2026-12-23T13:50:38.494Z";
     };
   }
   function drawStamp(c, time, l) {
-    var W = c.width, u = Math.min(W, c.height) / 300, sh = Math.round(57 * u), pad = 10 * u;
+    var W = c.width, u = Math.min(W, c.height) / 300, sh = Math.round(47 * u), pad = 9 * u;
     var o = document.createElement('canvas'); o.width = W; o.height = c.height;
     var x = o.getContext('2d'), top = c.height - sh - Math.round(3 * u);
     x.drawImage(c, 0, 0);
-    var logo = document.querySelector('.login-logo'), left = pad;
+    // Only the wheel and K of the logo: the name under it cannot be read this small.
+    var logo = document.querySelector('.login-logo'), mark = null, lw = 36 * u, gap = 6.5 * u, left = pad;
     if (logo && logo.complete && logo.naturalWidth) {
-      var lw = 62 * u, lh = lw * logo.naturalHeight / logo.naturalWidth, g = logoCut(logo, lw, lh, 1.3 * u);
-      x.drawImage(g.c, pad * 0.6 - g.m, top + (sh - lh) / 2 - g.m);
-      left = pad * 0.6 + lw + 8 * u;
+      var nw = logo.naturalWidth, nh = logo.naturalHeight;
+      mark = document.createElement('canvas'); mark.width = Math.round(nw * 0.764); mark.height = Math.round(nh * 0.669);
+      mark.getContext('2d').drawImage(logo, nw * 0.124, nh * 0.111, mark.width, mark.height, 0, 0, mark.width, mark.height);
+      left = pad + lw + 2 * gap;
     }
-    // Words in the other corner: black on a bright floor, white on a dark one, with only a thin soft shadow (user: no thick outline).
+    // Words: black on a bright floor, white on a dark one, with only a thin soft shadow (user: no thick outline).
     // A letter with a tyre or something else very different behind it changes colour by itself.
     x.textBaseline = 'middle'; x.textAlign = 'left';
-    var room = W - left - pad, right = W - pad * 0.9;
-    var rows = [[time, 700, 14.5, 0.22], [l.bike, l.problem ? 700 : 600, 12.5, 0.52, l.problem], [l.route, 600, 12.5, 0.8]].map(function (r) {
+    var room = W - left - pad, right = W - pad;
+    var rows = [[time, 700, 12.5, 0.18], [l.bike, l.problem ? 700 : 600, 11, 0.5, l.problem], [l.route, 600, 11, 0.81]].map(function (r) {
       var size = r[2] * u, font = function () { return r[1] + ' ' + size + 'px "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif'; };
       x.font = font(); var w = x.measureText(r[0]).width;
       if (w > room) { size = Math.max(size * room / w, 7 * u); x.font = font(); w = x.measureText(r[0]).width; }
       return { t: r[0], font: font(), w: w, h: size, y: top + sh * r[3], red: r[4] };
     });
-    var wide = Math.max.apply(null, rows.map(function (r) { return r.w; })), light = floorLight(x, right - wide, top, wide, sh), bright = light(right - wide, top, wide, sh) > 125;
+    var wide = Math.max.apply(null, rows.map(function (r) { return r.w; })), light = floorLight(x, right - wide, top, wide, sh), base = light(right - wide, top, wide, sh), bright = base > 125;
+    if (mark) {
+      var lh = lw * mark.height / mark.width, g = logoCut(mark, lw, lh, 0.9 * u), lineX = right - wide - gap;
+      x.drawImage(g.c, lineX - gap - lw - g.m, top + (sh - lh) / 2 - g.m);
+      x.fillStyle = bright ? 'rgba(16,21,28,.55)' : 'rgba(255,255,255,.7)'; x.fillRect(lineX, top + sh * 0.06, Math.max(1, u), sh * 0.88);
+    }
     x.shadowBlur = 2 * u; x.shadowOffsetY = 0.4 * u;
     rows.forEach(function (r) {
       x.font = r.font;
       for (var i = 0; i < r.t.length; i++) {
-        var ch = r.t.charAt(i), at = right - r.w + x.measureText(r.t.slice(0, i)).width, cw = x.measureText(ch).width, v = light(at - cw * 0.3, r.y - r.h / 2, cw * 1.6, r.h);
+        var ch = r.t.charAt(i), at = right - wide + x.measureText(r.t.slice(0, i)).width, cw = x.measureText(ch).width, v = light(at - cw * 0.3, r.y - r.h / 2, cw * 1.6, r.h);
         var on = bright ? v > 85 : v > 175;
         x.fillStyle = r.red ? (on ? '#c40d18' : '#ff5a61') : on ? '#10151c' : '#fff';
         x.shadowColor = on ? 'rgba(255,255,255,.9)' : 'rgba(0,0,0,.75)';
-        x.fillText(ch, at, r.y);
+        // Half on a tyre, half on the floor: only such a letter gets a stronger shadow.
+        for (var k = Math.abs(v - base) > 35 ? 4 : 1; k > 0; k--) x.fillText(ch, at, r.y);
       }
     });
     return o;
@@ -3414,7 +3422,7 @@ window.CK_BUILD = "2026-12-23T13:50:38.494Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '102';
+  var APP_VERSION = '103';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
