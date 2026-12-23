@@ -358,7 +358,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-23T12:56:19.116Z";
+window.CK_BUILD = "2026-12-23T13:07:07.451Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -2219,7 +2219,7 @@ window.CK_BUILD = "2026-12-23T12:56:19.116Z";
       img.src = URL.createObjectURL(file);
     });
   }
-  /* ---- Photo stamp: no background, only the logo, date and time, bike and route, over the bottom of the photo (the photo keeps its size) ---- */
+  /* ---- Photo stamp: no background, only the logo (left corner) and, in the right corner, date and time, bike and route, over the bottom of the photo (the photo keeps its size) ---- */
   function stampTime(t) {
     var h = t.getHours();
     return t.getDate() + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][t.getMonth()] + ' ' + t.getFullYear() + ', ' +
@@ -2269,6 +2269,12 @@ window.CK_BUILD = "2026-12-23T12:56:19.116Z";
     z.drawImage(ink, 0, 0);
     return { c: out, m: m };
   }
+  /** A part of the picture: is it bright, and is it mixed (partly bright, partly dark)? */
+  function floorLight(x, left, top, w, h) {
+    var p = x.getImageData(Math.max(0, Math.floor(left)), Math.max(0, Math.floor(top)), Math.max(1, Math.round(w)), Math.max(1, Math.round(h))).data, sum = 0, n = 0, light = 0;
+    for (var i = 0; i < p.length; i += 28) { var v = 0.299 * p[i] + 0.587 * p[i + 1] + 0.114 * p[i + 2]; sum += v; n++; if (v > 125) light++; }
+    return { bright: sum / n > 125, mixed: light / n > 0.2 && light / n < 0.8 };
+  }
   function drawStamp(c, time, l) {
     var W = c.width, u = Math.min(W, c.height) / 300, sh = Math.round(57 * u), pad = 10 * u;
     var o = document.createElement('canvas'); o.width = W; o.height = c.height;
@@ -2280,14 +2286,23 @@ window.CK_BUILD = "2026-12-23T12:56:19.116Z";
       x.drawImage(g.c, pad * 0.6 - g.m, top + (sh - lh) / 2 - g.m);
       left = pad * 0.6 + lw + 8 * u;
     }
-    x.textBaseline = 'middle'; x.lineJoin = 'round';
-    // White words with a dark edge (PROBLEM: red with a white edge) can be read on a light and on a dark floor.
-    [[time, 700, 14.5, 0.22], [l.bike, l.problem ? 700 : 600, 12.5, 0.52, l.problem], [l.route, 600, 12.5, 0.8]].forEach(function (r) {
-      var size = r[2] * u, room = W - left - pad, y = top + sh * r[3], set = function () { x.font = r[1] + ' ' + size + 'px "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif'; };
-      set(); var w = x.measureText(r[0]).width;
-      if (w > room) { size = Math.max(size * room / w, 8 * u); set(); }
-      x.lineWidth = 3 * u; x.strokeStyle = r[4] ? '#fff' : 'rgba(0,0,0,.85)'; x.strokeText(r[0], left, y, room);
-      x.fillStyle = r[4] ? '#d0101b' : '#fff'; x.fillText(r[0], left, y, room);
+    // Words in the other corner: black on a bright floor, white on a dark one, with a faint glow (a tyre may be behind them).
+    x.textBaseline = 'middle'; x.textAlign = 'right';
+    var room = W - left - pad, right = W - pad * 0.9;
+    var rows = [[time, 700, 14.5, 0.22], [l.bike, l.problem ? 700 : 600, 12.5, 0.52, l.problem], [l.route, 600, 12.5, 0.8]].map(function (r) {
+      var size = r[2] * u, font = function () { return r[1] + ' ' + size + 'px "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif'; };
+      x.font = font(); var w = x.measureText(r[0]).width;
+      if (w > room) { size = Math.max(size * room / w, 8 * u); w = room; }
+      return { t: r[0], font: font(), w: w, y: top + sh * r[3], red: r[4] };
+    });
+    var wide = Math.max.apply(null, rows.map(function (r) { return r.w; })), fl = floorLight(x, right - wide, top, wide, sh), bright = fl.bright;
+    rows.forEach(function (r) {
+      var lightGlow = r.red || bright;
+      x.font = r.font; x.fillStyle = r.red ? '#d0101b' : bright ? '#10151c' : '#fff';
+      x.shadowColor = lightGlow ? '#fff' : 'rgba(0,0,0,.95)'; x.shadowBlur = 3 * u;
+      for (var k = 0; k < (fl.mixed ? 8 : r.red && !bright ? 5 : 3); k++) x.fillText(r.t, right, r.y, room);
+      x.shadowColor = 'transparent'; x.shadowBlur = 0;
+      x.fillText(r.t, right, r.y, room);
     });
     return o;
   }
@@ -3343,7 +3358,7 @@ window.CK_BUILD = "2026-12-23T12:56:19.116Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '99';
+  var APP_VERSION = '100';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
