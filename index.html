@@ -277,6 +277,7 @@
   .plmsg { font-size: 13px; margin: 8px 0 6px; }
   .plview { display: block; width: 100%; max-height: 60vh; object-fit: contain; border-radius: 10px; border: 1px solid var(--line); background: #111; touch-action: manipulation; }
   #plView { width: auto; max-width: 100%; margin: 0 auto; cursor: crosshair; }
+  .plview.all { max-height: 45vh; }
   .plview.cut { max-height: 170px; }
   .plres { margin: 8px 0 6px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; font-size: 13px; }
   .plres b { font-size: 17px; letter-spacing: .5px; }
@@ -377,7 +378,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-25T17:41:12.714Z";
+window.CK_BUILD = "2026-12-25T17:48:05.625Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -1238,7 +1239,6 @@ window.CK_BUILD = "2026-12-25T17:41:12.714Z";
     var L = S.lists;
     var planned = d.status === 'Scheduled' || d.status === 'In Transit';
     var tell = !planned ? '' : [d.driver, d.salesman].filter(function (e, i, a) { return e && e !== S.user.email && a.indexOf(e) === i; }).map(personName).join(' and ');
-    var canScan = 'BarcodeDetector' in window;
     openModal('<h3>' + (d.id ? 'Edit delivery' : 'New delivery') + '</h3>' +
       '<label>Motor model<input id="fModel" list="dlModel" maxlength="40" autocapitalize="characters" autocomplete="off" placeholder="Type model" value="' + esc(d.model || '') + '"></label>' +
       '<datalist id="dlModel">' + (L.models || []).map(function (v) { return '<option value="' + esc(v) + '">'; }).join('') + '</datalist>' +
@@ -1246,8 +1246,8 @@ window.CK_BUILD = "2026-12-25T17:41:12.714Z";
       '<datalist id="dlColor">' + (L.colors || []).map(function (v) { return '<option value="' + esc(v) + '">'; }).join('') + '</datalist>' +
       '<label for="fChassis">Chassis or no. plate <span class="muted" id="fChCount" style="float:right;font-weight:400"></span></label>' + idPick('fIdt', d.plate) +
       '<div class="row"><input id="fChassis" value="' + esc(d.chassis || '') + '" autocapitalize="characters" maxlength="' + (d.id ? 20 : 6) + '" placeholder="6 letters or numbers">' +
-      (canScan ? '<label class="btn" style="flex:0 0 auto;margin:4px 0 0;color:inherit">Scan<input id="fScan" type="file" accept="image/*" capture="environment" class="hidden"></label>' : '') +
-      '</div>' +
+      '<label class="btn" style="flex:0 0 auto;margin:4px 0 0;color:inherit">&#x1F4F7; Scan<input id="fScan" type="file" accept="image/*" capture="environment" class="hidden"></label>' +
+      '</div><div id="fScanBox"></div>' +
       placeField('fFrom', 'From', d.from || (!isRole('Branch Manager') && S.user.branch !== 'All' ? S.user.branch : ''), 'from') +
       placeField('fTo', 'To (final destination)', thenTo(d) || d.to || '', 'to') +
       '<label>Via interchange <span class="muted" style="font-weight:400">(optional – bike stops at this branch first)</span><select id="fVia">' +
@@ -1262,7 +1262,16 @@ window.CK_BUILD = "2026-12-25T17:41:12.714Z";
     var warned = '';
     var unwarn = function () { if (!warned) return; warned = ''; $('fWarn').classList.add('hidden'); $('fSave').textContent = 'Save'; };
     ['fModel', 'fColor', 'fChassis', 'fFromQ', 'fToQ'].forEach(function (x) { if ($(x)) $(x).addEventListener('input', unwarn); });
-    if (canScan) $('fScan').onchange = function (e) { scanBarcode(e.target.files[0]); };
+    // Scan: a photo of the chassis number or the plate, read at once; it stays below the box to compare.
+    $('fScan').onchange = function (e) {
+      var f = e.target.files[0];
+      platePhoto(f, function (v, sure, vin) {
+        $('fChassis').value = v;
+        if (v) { plate = !vin; [].forEach.call($('fIdt').children, function (x) { x.classList.toggle('on', (x.getAttribute('data-idt') === '1') === plate); }); }
+        setKind(); unwarn();
+      }, $('fScanBox'), $('fChassis'), true);
+      e.target.value = '';   // the next photo is read again, also when it is the same one
+    };
     wirePlace('fFrom', 'from', function () { return $('fTo').value; });
     wirePlace('fTo', 'to', function () { return $('fFrom').value; });
     // Chassis must be exactly 6 letters/numbers. An old record keeps its chassis as it is if not changed.
@@ -1400,10 +1409,10 @@ window.CK_BUILD = "2026-12-25T17:41:12.714Z";
     });
   }
   /**
-   * DO / photos: read one photo again. The user taps the plate or chassis number, so that part is sent enlarged
-   * together with the whole photo. put(number, sure, vin) fills the line; the enlarged part stays below it to compare.
+   * Read one photo of a motor. The user taps the plate or chassis number, so that part is sent enlarged
+   * together with the whole photo. whole = true (Scan in + New): the whole photo is read first, a tap only if that fails. put(number, sure, vin) fills the line; the enlarged part stays below it to compare.
    */
-  function platePhoto(file, put, box, field) {
+  function platePhoto(file, put, box, field, whole) {
     if (!file || !box) return;
     // A plate from an earlier photo must not stay when this one can't be read. (What the user typed stays.)
     var forget = function () { if (box._plate && field.value === box._plate) put(''); box._plate = ''; };
@@ -1425,49 +1434,47 @@ window.CK_BUILD = "2026-12-25T17:41:12.714Z";
       };
       var read = function (x, y) {
         forget();
+        if (x === undefined) {
+          var c = document.createElement('canvas'), k = Math.min(1, 2200 / Math.max(full.width, full.height));
+          c.width = Math.round(full.width * k); c.height = Math.round(full.height * k); c.getContext('2d').drawImage(full, 0, 0, c.width, c.height);
+          c.className = 'plview all';
+          return send(c, c);
+        }
         // The part around the tap, 40% of the photo wide, enlarged; the whole photo below it.
         var w = Math.round(Math.min(full.width, Math.max(full.width, full.height) * 0.4)), h = Math.min(full.height, Math.round(w * 0.75));
         var l = Math.max(0, Math.min(full.width - w, x - w / 2)), t = Math.max(0, Math.min(full.height - h, y - h / 2));
         var W = 1200, ch = Math.round(W * h / w), fw = Math.min(W, Math.round(1600 * full.width / full.height)), fh = Math.round(fw * full.height / full.width);
         var cut = document.createElement('canvas'); cut.width = W; cut.height = ch;
         cut.getContext('2d').drawImage(full, l, t, w, h, 0, 0, W, ch);
-        var send = document.createElement('canvas'); send.width = W; send.height = ch + 40 + fh;
-        var g = send.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, send.width, send.height);
+        var both = document.createElement('canvas'); both.width = W; both.height = ch + 40 + fh;
+        var g = both.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, both.width, both.height);
         g.drawImage(cut, 0, 0); g.drawImage(full, 0, ch + 40, fw, fh);
-        box.innerHTML = '<p class="plmsg">Reading… about 5 to 15 seconds.</p>';
-        cut.className = 'plview cut'; box.appendChild(cut);
-        call('scanPlate', { data: send.toDataURL('image/jpeg', 0.85) }).then(function (r) {
+        cut.className = 'plview cut';
+        send(both, cut);
+      };
+      // pic: what is sent to be read; cut: what is shown to compare.
+      var send = function (pic, cut) {
+        box.innerHTML = '<p class="plmsg">Reading… about 5 to 15 seconds.</p>'; box.appendChild(cut);
+        box.scrollIntoView({ block: 'nearest' });
+        call('scanPlate', { data: pic.toDataURL('image/jpeg', 0.85) }).then(function (r) {
           if (!document.body.contains(box)) return;
           var ps = r.plates || [];
-          if (!ps.length) return ask('<b>Could not read it.</b> Tap the plate or chassis number again, or type it.');
+          if (!ps.length) return ask('<b>Could not read it.</b> Tap the plate or chassis number in the photo, take a closer photo, or type it.');
           var pick = function (k) {
             put(ps[k].plate, k === 0 && ps[k].sure, ps[k].vin || ''); box._plate = ps[k].plate;
             box.innerHTML = '<div class="plres' + (k === 0 && ps[k].sure ? '' : ' guess') + '"><b>' + esc(ps[k].plate) + '</b>' + (ps[k].vin ? ' <span class="muted">' + esc(ps[k].vin) + '</span>' : '') + ' &nbsp;Check it against the photo' + (k === 0 && ps[k].sure ? '.' : '. The app is not sure.') + '</div>';
             box.appendChild(cut);
-            var more = document.createElement('div'); more.className = 'chips'; more.style.marginTop = '6px';
-            more.innerHTML = ps.map(function (q, i) { return i === k ? '' : '<span class="chip" data-pl="' + i + '">' + esc(q.plate) + '</span>'; }).join('') + '<span class="chip" data-pl="again">Tap again</span>';
+            var more = document.createElement('div'); more.className = 'chips'; more.style.marginTop = '6px'; more.style.flexWrap = 'wrap';
+            more.innerHTML = ps.map(function (q, i) { return i === k ? '' : '<span class="chip" data-pl="' + i + '">' + esc(q.plate) + '</span>'; }).join('') + '<span class="chip" data-pl="again">Wrong? Read again</span>';
             more.onclick = function (e) { var c = e.target.closest('[data-pl]'); if (!c) return; var v = c.getAttribute('data-pl'); if (v === 'again') ask('Tap the <b>plate or chassis number</b> in the photo.'); else pick(Number(v)); };
             box.appendChild(more);
           };
           pick(0);
-        }, function () { if (document.body.contains(box)) ask('Not read. Check your signal, then tap it again, or type it.'); });
+        }, function () { if (document.body.contains(box)) ask('Not read. Check your signal, then tap the number in the photo, or type it.'); });
       };
-      ask('Now tap the <b>plate or chassis number</b> in the photo.');
+      if (whole) read(); else ask('Now tap the <b>plate or chassis number</b> in the photo.');
     }, function () { box.innerHTML = ''; toast('Could not open this photo.', true); });
   }
-  function scanBarcode(file) {
-    if (!file) return;
-    var img = new Image();
-    img.onload = function () {
-      new window.BarcodeDetector().detect(img).then(function (codes) {
-        URL.revokeObjectURL(img.src);
-        if (codes && codes.length) { $('fChassis').value = codes[0].rawValue.trim().toUpperCase(); toast('Scanned'); }
-        else toast('No barcode found. Try again closer, or type it.', true);
-      }).catch(function () { toast('Could not scan. Please type it.', true); });
-    };
-    img.src = URL.createObjectURL(file);
-  }
-
   function cancelForm(d) {
     openModal('<h3>Cancel delivery</h3><p>' + esc(d.model + ' ' + d.color + ' · ' + d.chassis) + '</p>' +
       '<label>Reason<textarea id="cReason" maxlength="300"></textarea></label>' +
@@ -3728,7 +3735,7 @@ window.CK_BUILD = "2026-12-25T17:41:12.714Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '109';
+  var APP_VERSION = '110';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
