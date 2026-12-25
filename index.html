@@ -196,7 +196,7 @@
     .ptable.pend tr.saving { opacity: .55; }
     .ptable.pend td.from { font-weight: 600; }
     .ptable.pend .rmk { max-width: none; }
-    .ptable.pend .pc-only { display: none; }
+    .ptable.pend .pc-only, .ptable.pend .ptag { display: none; }
   }
   .badge.via { background: #ede9fe; color: #5b21b6; }
   .ptable .tag.via, .tag.via { display: inline-block; border-radius: 6px; padding: 0 5px; font-size: 10.5px; font-weight: 700; background: #ede9fe; color: #5b21b6; }
@@ -281,6 +281,16 @@
   .plres { margin: 8px 0 6px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; font-size: 13px; }
   .plres b { font-size: 17px; letter-spacing: .5px; }
   .plres.guess { border-color: #e0a800; background: #fff8dc; }
+  .mprow { display: grid; grid-template-columns: 24px 84px 1fr; gap: 8px; align-items: start; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .mprow input { margin: 0; padding: 8px; font-size: 15px; min-width: 0; }
+  .mprow .mpTick { width: auto; margin-top: 12px; }
+  .mpImg { width: 84px; height: 84px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); cursor: zoom-in; }
+  .mpImg.none { display: flex; align-items: center; justify-content: center; font-size: 11px; color: var(--muted); cursor: default; }
+  .mpPl { font-weight: 700; letter-spacing: .5px; } .mp2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; }
+  .mpNote { font-size: 12px; color: #b45309; margin-top: 4px; } .mpNote:empty { display: none; }
+  .mpBox { grid-column: 1 / -1; } .mpBox:empty { display: none; }
+  .mprow input.guess { border-color: #e0a800; background: #fff8dc; }
+  .mprow input.bad { border-color: var(--bad, #c62828); background: #fff3f3; }
   .ptable.scan input.guess { border-color: #e0a800; background: #fff8dc; }
   .scnote { font-size: 13px; background: #fff8dc; border: 1px solid #e0a800; border-radius: 8px; padding: 8px 10px; color: #5c4700; }
   .ptable.scan input.bad { border-color: var(--bad, #c62828); background: #fff3f3; }
@@ -365,7 +375,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-25T16:38:35.460Z";
+window.CK_BUILD = "2026-12-25T17:28:12.615Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -826,7 +836,7 @@ window.CK_BUILD = "2026-12-25T16:38:35.460Z";
     shown.sort(function (a, b) { return tbcFirst(a.to).localeCompare(tbcFirst(b.to)) || prio(a).localeCompare(prio(b)) || a.dateAdded.localeCompare(b.dateAdded); });
 
     var h = '<div class="toolbar"><div class="grow"><b>' + list.length + '</b> waiting for delivery</div>';
-    if (isRole('Admin', 'Sub Admin', 'Salesman', 'Branch Manager')) h += '<button class="btn small" id="scanBtn" title="Add bikes from a DO or invoice">&#x1F4C4; From DO</button> <button class="btn primary small" id="newBtn">+ New</button>';
+    if (isRole('Admin', 'Sub Admin', 'Salesman', 'Branch Manager')) h += '<button class="btn small" id="scanBtn" title="Add bikes from a DO, an invoice or motor photos">&#x1F4C4; DO / photos</button> <button class="btn primary small" id="newBtn">+ New</button>';
     h += '</div>';
     if (isMgr() && list.length) h += '<button class="btn block" id="planBtn" style="margin:0 0 10px">&#x2728; Suggest trips</button>';
     h += receiveBanner() + arriveBanner() + bmChips;
@@ -881,12 +891,20 @@ window.CK_BUILD = "2026-12-25T16:38:35.460Z";
   }
   /** Phone only: From must always show in full. Each group's From column is widened to its longest
    *  name; model, colour and remark give up the room (date and chassis keep their fixed width). */
+  /** Chassis / plate always in full on a phone: 6 characters need 56px, a plate can need more. */
+  function fitChassis(t) {
+    var c = t.querySelector('col.c-ch'), w = 56, set = function () { if (c) c.style.setProperty('width', Math.round(w) + 'px', 'important'); };
+    set();
+    t.querySelectorAll('tbody td.mono').forEach(function (td) { w = Math.max(w, Math.min(92, td.scrollWidth + 2)); });
+    set();
+  }
   function fitPendCols() {
     if (!window.matchMedia || !matchMedia('(max-width: 600px)').matches) return;
     var px = function (el, w) { if (el) el.style.setProperty('width', Math.round(w) + 'px', 'important'); };
     document.querySelectorAll('table.pend').forEach(function (t) {
       var fr = t.querySelector('col.c-fr'), md = t.querySelector('col.c-md'), co = t.querySelector('col.c-co');
       if (!fr) return;
+      fitChassis(t);
       px(fr, 46); px(md, 66); px(co, 46);
       var need = 46;
       t.querySelectorAll('td.from').forEach(function (td) { need = Math.max(need, td.scrollWidth + 2); });
@@ -1392,11 +1410,11 @@ window.CK_BUILD = "2026-12-25T16:38:35.460Z";
    * New / Edit form: read the plate from a photo of the motor. The user taps the plate, so that part is sent enlarged
    * together with the whole photo. put(plate) fills the form; the enlarged plate stays next to it to compare.
    */
-  function platePhoto(file, put) {
-    var box = $('plBox');
+  function platePhoto(file, put, box, field) {
+    box = box || $('plBox'); field = field || $('fChassis');
     if (!file || !box) return;
     // A plate from an earlier photo must not stay when this one can't be read. (What the user typed stays.)
-    var forget = function () { if (box._plate && $('fChassis').value === box._plate) put(''); box._plate = ''; };
+    var forget = function () { if (box._plate && field.value === box._plate) put(''); box._plate = ''; };
     forget();
     box.innerHTML = '<p class="muted" style="font-size:13px">Opening the photo…</p>';
     photoCanvas(file, 3000).then(function (full) {
@@ -1431,7 +1449,7 @@ window.CK_BUILD = "2026-12-25T16:38:35.460Z";
           var ps = r.plates || [];
           if (!ps.length) return ask('<b>Could not read the plate.</b> Tap the plate again, take a closer photo, or type it.');
           var pick = function (k) {
-            put(ps[k].plate); box._plate = ps[k].plate;
+            put(ps[k].plate, k === 0 && ps[k].sure); box._plate = ps[k].plate;
             box.innerHTML = '<div class="plres' + (k === 0 && ps[k].sure ? '' : ' guess') + '"><b>' + esc(ps[k].plate) + '</b> &nbsp;Check it against the photo' + (k === 0 && ps[k].sure ? '.' : '. The app is not sure.') + '</div>';
             box.appendChild(cut);
             var more = document.createElement('div'); more.className = 'chips'; more.style.marginTop = '6px';
@@ -1679,6 +1697,7 @@ window.CK_BUILD = "2026-12-25T16:38:35.460Z";
       else doneToday.forEach(function (d) { h += card(d, { actions: doneActions(d) }); });
     }
     $('view').innerHTML = h;
+    if (window.matchMedia && matchMedia('(max-width: 600px)').matches) document.querySelectorAll('#view table.today').forEach(fitChassis);
   }
 
   /* ---- Place picker: our branches as buttons, plus a searchable dealer list (there can be hundreds).
@@ -2256,11 +2275,13 @@ window.CK_BUILD = "2026-12-25T16:38:35.460Z";
   function isAndroid() { return /android/i.test(navigator.userAgent); }
   /** shared = a file that came from the phone's share menu: read straight away. */
   function scanForm(shared) {
-    openModal('<h3>Add bikes from a DO / invoice</h3>' +
-      '<p class="muted" style="font-size:13px">Choose the PDF, or take a clear photo of the paper: flat, good light, the whole page. ' +
+    openModal('<h3>Add many bikes</h3>' +
+      '<p style="margin:4px 0 2px"><b>From a DO or invoice</b></p><p class="muted" style="font-size:13px;margin-top:0">Choose the PDF, or take a clear photo of the paper: flat, good light, the whole page. ' +
       'The app reads the chassis numbers; you check them before anything is saved.</p>' +
       '<label class="btn block">&#x1F4F7; Take photo<input id="scCam" type="file" accept="image/*" capture="environment" class="hidden"></label>' +
       '<label class="btn block" style="margin-top:8px">&#x1F4C4; Choose PDF or photo<input id="scFile" type="file" accept="application/pdf,image/*" class="hidden"></label>' +
+      (shared ? '' : '<p style="margin:18px 0 2px"><b>From motor photos (number plates)</b></p><p class="muted" style="font-size:13px;margin-top:0">Up to ' + PHOTO_MAX + ' photos at once. One motor per photo, close to the plate, reads best.</p>' +
+        '<label class="btn block">&#x1F3CD; Choose motor photos<input id="scMoto" type="file" accept="image/*" multiple class="hidden"></label>') +
       (!shared && isAndroid() && window.CK_BUILD ? '<p class="muted" style="font-size:12px;margin-top:10px">Tip: with the app installed, open a DO in WhatsApp, tap Share and choose CK Logistic.</p>' : '') +
       (shared ? '<p style="font-size:13px;margin-top:10px"><b>Shared file:</b> ' + esc(shared.name || 'photo') + (shared.n > 1 ? '<br>Only the first of ' + shared.n + ' files is read. Share the others one at a time.' : '') + '</p>' : '') +
       '<p id="scMsg" class="muted" style="font-size:13px;margin-top:10px"></p>' +
@@ -2282,6 +2303,7 @@ window.CK_BUILD = "2026-12-25T16:38:35.460Z";
     };
     $('scCam').onchange = function (e) { go(e.target.files[0]); };
     $('scFile').onchange = function (e) { go(e.target.files[0]); };
+    if ($('scMoto')) $('scMoto').onchange = function (e) { motorPhotos([].slice.call(e.target.files)); };
     if (shared) { var sf = shared.blob; try { sf = new File([shared.blob], shared.name || 'shared', { type: shared.type }); } catch (x) { sf.name = shared.name || ''; } go(sf); }
   }
   function scanCheck(r) {
@@ -2289,7 +2311,7 @@ window.CK_BUILD = "2026-12-25T16:38:35.460Z";
     if (!bikes.length) {
       openModal('<h3>No chassis number found</h3><p>The app could not find a 17-character chassis number in this document. ' +
         'Try a clearer photo (flat, good light, the whole page) or the PDF. You can still add the bikes with + New.</p>' +
-        '<p class="muted" style="font-size:13px">Is it a photo of a motor? Use <b>+ New</b>, then <b>Read plate from motor photo</b>.</p>' +
+        '<p class="muted" style="font-size:13px">Is it a photo of a motor? Go back and use <b>Choose motor photos</b>.</p>' +
         '<div class="foot"><button class="btn primary" data-close>OK</button></div>');
       return;
     }
@@ -2341,13 +2363,135 @@ window.CK_BUILD = "2026-12-25T16:38:35.460Z";
       if (bad) { toast('Fill in the red boxes: chassis is 6 letters or numbers; model and colour are needed.', true); return; }
       if (!items.length) { toast('Tick at least one bike.', true); return; }
       call('addDeliveries', { items: items }).then(function (res) {
+        addedReport(res);
+      });
+    };
+  }
+  /** After adding several bikes: how many went in, which did not and why. */
+  function addedReport(res) {
         var ok = res.results.filter(function (x) { return x.ok; }), no = res.results.filter(function (x) { return !x.ok; });
         closeModal(); afterWrite();   // redraw Pending first (it does not redraw under an open popup)
         openModal('<h3>' + ok.length + ' added to Pending</h3>' +
           (no.length ? '<p>Not added (' + no.length + '):</p><ul class="scanerr">' + no.map(function (x) { return '<li><b>' + esc(x.chassis) + '</b> – ' + esc(x.error) + '</li>'; }).join('') + '</ul>' : '') +
           (ok.some(function (x) { return x.double; }) ? '<p class="scnote">&#x26A0; Possible double, please check in Pending: ' + ok.filter(function (x) { return x.double; }).map(function (x) { return esc(x.chassis); }).join(', ') + '</p>' : '') +
           '<div class="foot"><button class="btn primary" data-close>OK</button></div>');
+  }
+
+  /* ---- DO / photos: several motor photos, one list of plates to check, then added to Pending together ---- */
+  var PHOTO_MAX = 20;
+  function motorPhotos(files) {
+    if (!files.length) return;
+    if (files.length > PHOTO_MAX) { toast('At most ' + PHOTO_MAX + ' photos at once. You chose ' + files.length + '.', true); return; }
+    var n = files.length, done = 0, next = 0, out = [];
+    openModal('<h3>Reading ' + n + (n > 1 ? ' photos' : ' photo') + '</h3><p id="mpMsg">0 of ' + n + ' done…</p><p class="muted" style="font-size:13px">Keep the app open. Each photo takes about 5 to 15 seconds.</p>' +
+      '<div class="foot"><button class="btn" data-close>Stop</button></div>');
+    var msg = $('mpMsg'), alive = function () { return document.body.contains(msg); };
+    var one = function () {
+      if (!alive() || next >= n) return Promise.resolve();
+      var i = next++, o = out[i] = { file: files[i], thumb: '', plates: [], why: '' };
+      return photoCanvas(files[i], 2200).then(function (c) {
+        var s = Math.min(1, 220 / Math.max(c.width, c.height)), t = document.createElement('canvas');
+        t.width = Math.round(c.width * s); t.height = Math.round(c.height * s); t.getContext('2d').drawImage(c, 0, 0, t.width, t.height);
+        o.thumb = t.toDataURL('image/jpeg', 0.7);
+        var data = c.toDataURL('image/jpeg', 0.85); c.width = c.height = 1;   // free the memory: there can be 20 photos
+        return call('scanPlate', { data: data, many: true }, true).then(function (r) { o.plates = r.plates || []; if (!o.plates.length) o.why = 'No plate found. Tap the photo to zoom in, or type it.'; },
+          function () { o.why = 'Not read. Tap the photo to try again, or type it.'; });
+      }, function () { o.why = 'This photo could not be opened. Type the plate.'; }).then(function () { done++; if (alive()) msg.textContent = done + ' of ' + n + ' done…'; return one(); });
+    };
+    Promise.all([one(), one(), one()]).then(function () { if (alive()) motorCheck(out); });
+  }
+  function motorCheck(photos) {
+    // One line per plate; a plate seen in two photos only once; a photo without a plate keeps its own empty line.
+    var rows = [], seen = {};
+    photos.forEach(function (p) {
+      var fresh = p.plates.filter(function (x) { if (seen[x.plate]) return false; seen[x.plate] = 1; return true; });
+      if (!p.plates.length) rows.push({ p: p, plate: '', sure: false, model: '', color: '', why: p.why });
+      fresh.forEach(function (x) { rows.push({ p: p, plate: x.plate, of: x.plate, sure: x.sure, model: x.model || '', color: x.color || '', why: '' }); });
+    });
+    var openJob = function (v) { return v && S.deliveries.filter(function (d) { return isOpen(d) && chKey(d.chassis) === chKey(v); })[0]; };
+    var home = !isRole('Branch Manager') && S.user.branch !== 'All' ? S.user.branch : '';
+    var got = rows.filter(function (r) { return r.plate; }).length;
+    openModal('<h3>' + got + (got === 1 ? ' plate' : ' plates') + ' found in ' + photos.length + (photos.length > 1 ? ' photos' : ' photo') + '</h3>' +
+      '<p class="muted" style="font-size:13px">Check <b>every</b> plate against its photo; tap a photo to see it bigger. Yellow = not sure, or empty. Untick any bike you do not want.</p>' +
+      placeField('mpFrom', 'From', home, 'from') + placeField('mpTo', 'To', '', 'to') +
+      '<label>Remark (saved on every bike)<input id="mpRem" maxlength="200"></label>' +
+      (rows.length > 1 ? '<button class="btn small" id="mpSame" style="margin-top:10px">Same for all: fill empty model and colour</button>' : '') +
+      '<div class="mplist">' + rows.map(function (r, i) {
+        return '<div class="mprow" data-i="' + i + '"><input type="checkbox" class="mpTick" aria-label="Add this bike"' + (openJob(r.plate) ? '' : ' checked') + '>' +
+          (r.p.thumb ? '<img class="mpImg" src="' + r.p.thumb + '" alt="Motor photo, tap to zoom">' : '<div class="mpImg none">No photo</div>') +
+          '<div class="mpf"><input class="mpPl' + (r.sure ? '' : ' guess') + '" maxlength="10" autocapitalize="characters" autocomplete="off" placeholder="Plate" value="' + esc(r.plate) + '">' +
+          '<div class="mp2"><input class="mpMo" maxlength="40" list="mpdM" autocapitalize="characters" autocomplete="off" placeholder="Model" value="' + esc(r.model) + '">' +
+          '<input class="mpCo" maxlength="40" list="mpdC" autocapitalize="characters" autocomplete="off" placeholder="Colour" value="' + esc(r.color) + '"></div>' +
+          '<div class="mpNote"></div></div><div class="mpBox"></div></div>';
+      }).join('') + '</div>' +
+      '<datalist id="mpdM">' + (S.lists.models || []).map(function (v) { return '<option value="' + esc(v) + '">'; }).join('') + '</datalist>' +
+      '<datalist id="mpdC">' + (S.lists.colors || []).map(function (v) { return '<option value="' + esc(v) + '">'; }).join('') + '</datalist>' +
+      '<div class="foot"><button class="btn" data-close>Back</button><button class="btn primary" id="mpGo">Add to Pending</button></div>');
+    wirePlace('mpFrom', 'from', function () { return $('mpTo').value; });
+    wirePlace('mpTo', 'to', function () { return $('mpFrom').value; });
+    var els = [].slice.call(document.querySelectorAll('#modalBody .mprow')), q = function (i, c) { return els[i].querySelector('.' + c); };
+    var val = function (i, c) { var v = q(i, c).value.trim().toUpperCase(); return c === 'mpPl' ? v.replace(/\s+/g, '') : v; };
+    var ticked = function () { return els.map(function (e, i) { return i; }).filter(function (i) { return q(i, 'mpTick').checked; }); };
+    var notes = function () {
+      var first = {};
+      els.forEach(function (e, i) {
+        var v = val(i, 'mpPl'), j = openJob(v), t = '';
+        if (j) t = 'Already open: ' + j.from + ' \u2192 ' + (thenTo(j) || j.to) + ' (' + j.status + ')';
+        else if (v && first[v]) t = 'Same plate as line ' + first[v];
+        else if (!v && rows[i].why) t = rows[i].why;
+        if (v && !first[v]) first[v] = i + 1;
+        q(i, 'mpNote').textContent = t;
       });
+      var n = ticked().length; $('mpGo').textContent = n ? 'Add ' + n + ' to Pending' : 'Add to Pending'; $('mpGo').disabled = !n;
+    };
+    // A plate typed or read again: model and colour of the same bike, when it is still in the app.
+    var know = function (i) {
+      var v = val(i, 'mpPl'), old = v && S.deliveries.filter(function (d) { return d.chassis === v && d.model; }).pop(), r = rows[i];
+      if (v !== r.of) {   // another bike now: details the app filled in for the first plate must not stay
+        if (r.model && val(i, 'mpMo') === r.model) q(i, 'mpMo').value = '';
+        if (r.color && val(i, 'mpCo') === r.color) q(i, 'mpCo').value = '';
+        r.model = r.color = ''; r.of = v;
+        if (old) { r.model = val(i, 'mpMo') ? '' : old.model; r.color = val(i, 'mpCo') ? '' : old.color; }
+      }
+      if (old) { if (!val(i, 'mpMo')) q(i, 'mpMo').value = old.model; if (!val(i, 'mpCo')) q(i, 'mpCo').value = old.color; }
+    };
+    els.forEach(function (e, i) {
+      q(i, 'mpTick').onchange = notes;
+      q(i, 'mpPl').oninput = function () { this.classList.remove('guess', 'bad'); notes(); };
+      q(i, 'mpPl').onchange = function () { this.value = val(i, 'mpPl'); know(i); notes(); };
+      ['mpMo', 'mpCo'].forEach(function (c) { q(i, c).oninput = function () { this.classList.remove('bad'); }; });
+      if (rows[i].p.thumb) q(i, 'mpImg').onclick = function () {
+        var box = q(i, 'mpBox'), was = box.innerHTML;
+        els.forEach(function (x, k) { q(k, 'mpBox').innerHTML = ''; });   // one big photo at a time
+        if (was) return;
+        platePhoto(rows[i].p.file, function (v, sure) { var p = q(i, 'mpPl'); p.value = v; p.classList.remove('bad'); p.classList.toggle('guess', !sure); know(i); notes(); }, box, q(i, 'mpPl'));
+      };
+    });
+    if ($('mpSame')) $('mpSame').onclick = function () {
+      var mo = '', co = '', n = 0;
+      els.forEach(function (e, i) { mo = mo || val(i, 'mpMo'); co = co || val(i, 'mpCo'); });
+      if (!mo && !co) { toast('Type the model and colour of one bike first.', true); q(0, 'mpMo').focus(); return; }
+      els.forEach(function (e, i) {
+        if (mo && !val(i, 'mpMo')) { q(i, 'mpMo').value = mo; q(i, 'mpMo').classList.remove('bad'); n++; }
+        if (co && !val(i, 'mpCo')) { q(i, 'mpCo').value = co; q(i, 'mpCo').classList.remove('bad'); n++; }
+      });
+      toast(n ? 'Empty boxes filled with ' + [mo, co].filter(Boolean).join(' ') + '. Check them.' : 'No empty boxes.');
+    };
+    notes();
+    $('mpGo').onclick = function () {
+      var from = $('mpFrom').value, to = $('mpTo').value, remark = $('mpRem').value.trim(), bad = null, used = {}, twice = '', items = [];
+      if (!from || !to) { toast('Choose From and To.', true); return; }
+      if (from === to) { toast('From and To cannot be the same place.', true); return; }
+      if ((from === 'DEALER' || to === 'DEALER') && !remark) { toast('Remark is required for dealer deliveries.', true); $('mpRem').focus(); return; }
+      ticked().forEach(function (i) {
+        var v = val(i, 'mpPl'), mo = val(i, 'mpMo'), co = val(i, 'mpCo');
+        [['mpPl', !idOk(v, true)], ['mpMo', !mo], ['mpCo', !co]].forEach(function (x) { q(i, x[0]).classList.toggle('bad', x[1]); if (x[1]) bad = bad || q(i, x[0]); });
+        if (used[v]) twice = v; used[v] = 1;
+        items.push({ model: mo, color: co, chassis: v, idType: 'Plate', from: from, to: to, remark: remark });
+      });
+      if (bad) { toast('Fill in the red boxes: plate (e.g. WXY1234), model and colour.', true); bad.scrollIntoView({ block: 'center' }); return; }
+      if (twice) { toast(twice + ' is in the list twice. Untick one.', true); return; }
+      call('addDeliveries', { items: items, photos: true }).then(addedReport, function () { /* the list stays open to try again */ });
     };
   }
   function resizeImage(file, max, q) { return photoCanvas(file, max).then(function (c) { return c.toDataURL('image/jpeg', q); }); }
@@ -3584,7 +3728,7 @@ window.CK_BUILD = "2026-12-25T16:38:35.460Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '107';
+  var APP_VERSION = '108';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
