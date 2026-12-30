@@ -404,7 +404,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-30T14:06:45.519Z";
+window.CK_BUILD = "2026-12-30T14:26:03.239Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -1034,18 +1034,22 @@ window.CK_BUILD = "2026-12-30T14:06:45.519Z";
   function isStaffMail(e) { return staffPeople().some(function (u) { return u.email === e; }); }
   /** The only salesman of a branch; '' when there is none or more than one. */
   function onlySalesman(to) { var l = S.people.filter(function (u) { return u.role === 'Salesman' && u.branch === to; }); return to && l.length === 1 ? l[0].email : ''; }
-  function forField(id) {
-    return isMgr() ? '<label>Request for <span class="muted" style="font-weight:400">(gets the messages about this bike)</span><select id="' + id + '"></select></label>' : '';
+  /** The office may choose everyone, a Branch Manager the salesmen of their branches. */
+  function forPeople() { return isMgr() ? staffPeople() : isRole('Branch Manager') ? S.people.filter(function (u) { return u.role === 'Salesman' && myBranches().indexOf(u.branch) >= 0; }) : []; }
+  function forField(id, d) {
+    // A Branch Manager cannot take over the bike of someone outside their branches.
+    if (d && d.id && !isMgr() && isStaffMail(d.salesman) && d.salesman !== S.user.email && !forPeople().some(function (u) { return u.email === d.salesman; })) return '';
+    return isMgr() || forPeople().length ? '<label>Request for <span class="muted" style="font-weight:400">(gets the messages about this bike)</span><select id="' + id + '"></select></label>' : '';
   }
   /** sel = chosen now. auto: follows To until the user chooses. Returns a function that gives the choice. */
   function wireFor(id, toId, sel, auto) {
     var el = $(id); if (!el) return function () { return undefined; };
-    var own = !auto;
+    auto = auto && isMgr(); var own = !auto;
     var draw = function (v) {
       var to = $(toId).value, near = function (u) { return String(u.branch || '').toUpperCase().split(/[\s,;\/|+]+/).indexOf(to) >= 0 ? 0 : 1; };
-      el.innerHTML = opts(staffPeople().slice().sort(function (a, b) { return near(a) - near(b) || a.name.localeCompare(b.name); }).map(function (u) {
+      el.innerHTML = opts((sel === '_' ? [{ value: '_', label: 'Nobody yet' }] : []).concat(forPeople().slice().sort(function (a, b) { return near(a) - near(b) || a.name.localeCompare(b.name); }).map(function (u) {
         return { value: u.email, label: u.name + (u.branch && u.branch !== u.name ? ' – ' + u.branch : '') };
-      }), v, 'Nobody yet');
+      })), v, isMgr() ? 'Nobody yet' : 'My name');
     };
     draw(sel || (auto ? onlySalesman($(toId).value) : ''));
     el.onchange = function () { own = true; };
@@ -1108,9 +1112,11 @@ window.CK_BUILD = "2026-12-30T14:06:45.519Z";
     openModal('<h3>I need this bike</h3><p>' + bikeLine(d) + '</p><label>I need it at<select id="wTo">' + opts(list, to, 'Choose') + '</select></label><p id="wMsg" style="font-size:13.5px"></p>' +
       '<label id="wNoteL">Message to the office <span class="muted" style="font-weight:400">(optional)</span><input id="wNote" maxlength="200" placeholder="e.g. Customer collecting Saturday"></label>' +
       '<div class="foot"><button class="btn" data-close>Back</button><button class="btn primary" id="wGo">Ask</button></div>');
+    var o = staffPeople().filter(function (u) { return u.email === d.salesman; })[0];
     var draw = function () {
-      var v = $('wTo').value, mine = v === fin && !isStaffMail(d.salesman) && (all || m.indexOf(v) >= 0);
-      $('wMsg').textContent = !v ? '' : mine ? 'It is already going there and is for nobody yet. It goes under your name and you are told when it arrives.' : 'The office is asked and decides. Nothing moves until they answer, and you are told.';
+      var v = $('wTo').value, boss = !!o && o.role === 'Branch Manager' && isRole('Salesman') && S.user.branch === v && String(o.branch || '').toUpperCase().split(/[\s,;\/|+]+/).indexOf(v) >= 0;
+      var mine = v === fin && (boss || (!o && (all || m.indexOf(v) >= 0)));
+      $('wMsg').textContent = !v ? '' : mine ? 'It is already going there' + (boss ? '; ' + personName(d.salesman) + ' requested it and is told' : ' and is for nobody yet') + '. It goes under your name and you are told when it arrives.' : 'The office is asked and decides. Nothing moves until they answer, and you are told.';
       $('wNoteL').classList.toggle('hidden', !v || mine); $('wGo').textContent = mine ? 'Put it under my name' : 'Ask the office'; $('wGo').disabled = !v;
     };
     $('wTo').onchange = draw; draw();
@@ -1372,7 +1378,7 @@ window.CK_BUILD = "2026-12-30T14:06:45.519Z";
       placeField('fTo', 'To (final destination)', thenTo(d) || d.to || '', 'to') +
       '<label>Via interchange <span class="muted" style="font-weight:400">(optional – bike stops at this branch first)</span><select id="fVia">' +
       opts(hubChoices(), thenTo(d) ? d.to : '', 'Direct – no interchange') + '</select></label>' +
-      forField('fFor') +
+      forField('fFor', d) +
       '<div class="row" style="align-items:flex-end"><label>Needed by <span class="muted" style="font-weight:400">(optional)</span><input id="fNeed" type="date" min="' + esc(S.today) + '" value="' + esc(d.neededBy || '') + '"></label>' +
       '<label class="urgbox"><input type="checkbox" id="fUrgent" style="width:auto"' + (d.urgent ? ' checked' : '') + '> Urgent</label></div>' +
       '<label class="urgbox" style="color:inherit;margin:0"><input type="checkbox" id="fShow" style="width:auto"' + (isDisplay(d) ? ' checked' : '') + '> Display bike <span class="muted" style="font-weight:400">(no hurry, goes when a lorry has space)</span></label>' +
@@ -1396,7 +1402,7 @@ window.CK_BUILD = "2026-12-30T14:06:45.519Z";
     };
     wirePlace('fFrom', 'from', function () { return $('fTo').value; });
     wirePlace('fTo', 'to', function () { return $('fFrom').value; });
-    var for0 = d.forWho !== undefined ? d.forWho : d.id && isStaffMail(d.salesman) ? d.salesman : '', forWho = wireFor('fFor', 'fTo', for0, !d.id && d.forWho === undefined);
+    var for0 = d.forWho !== undefined ? d.forWho : !d.id || d.salesman === S.user.email ? '' : isStaffMail(d.salesman) ? d.salesman : isMgr() ? '' : '_', forWho = wireFor('fFor', 'fTo', for0, !d.id && d.forWho === undefined);
     // Chassis must be exactly 6 letters/numbers. An old record keeps its chassis as it is if not changed.
     var origCh = String(d.chassis || '').toUpperCase().replace(/\s+/g, '');
     var plate = !!d.plate;
@@ -1438,7 +1444,7 @@ window.CK_BUILD = "2026-12-30T14:06:45.519Z";
       var p = { id: d.id, model: $('fModel').value.trim().toUpperCase(), color: $('fColor').value.trim().toUpperCase(), chassis: $('fChassis').value,
                 from: $('fFrom').value, to: $('fTo').value, remark: $('fRemark').value,
                 neededBy: $('fNeed').value || '', urgent: $('fUrgent').checked, via: $('fVia').value || '', idType: plate ? 'Plate' : 'Chassis' };
-      if (isMgr() && (!d.id || forWho() !== for0 || d.forWho !== undefined)) p.forWho = forWho();   // Edit: only when it was changed
+      if ($('fFor') && (!d.id || forWho() !== for0 || d.forWho !== undefined)) p.forWho = forWho();   // Edit: only when it was changed
       if (p.via && (p.via === p.from || p.via === p.to)) { toast('The interchange must be different from From and To.', true); return; }
       if (p.neededBy && p.neededBy < S.today && p.neededBy !== (d.neededBy || '')) { toast('Needed-by date cannot be in the past.', true); return; }
       if (!p.from) { toast('Choose From from the list (a branch or a dealer).', true); $('fFromQ').focus(); return; }
@@ -1514,7 +1520,8 @@ window.CK_BUILD = "2026-12-30T14:06:45.519Z";
     } else {
       old = JSON.parse(JSON.stringify(d));
       ['model', 'color', 'from', 'to', 'remark', 'neededBy', 'urgent'].forEach(function (k) { d[k] = p[k]; }); d.plate = p.idType === 'Plate';
-      if (p.forWho !== undefined && p.forWho !== (isStaffMail(d.salesman) ? d.salesman : '')) { d.addedBy = p.forWho ? d.addedBy || d.salesman : ''; d.salesman = p.forWho || S.user.email; }
+      var own2 = p.forWho === undefined ? d.salesman : p.forWho || (isMgr() && !isStaffMail(d.salesman) ? d.salesman : S.user.email);
+      if (own2 !== d.salesman) { d.addedBy = d.addedBy || d.salesman; d.salesman = own2; if (d.addedBy === own2) d.addedBy = ''; }
       d.finalTo = p.via ? p.to : ''; if (p.via) d.to = p.via;
       d.chassis = ch; d.saving = true;
     }
@@ -4081,7 +4088,7 @@ window.CK_BUILD = "2026-12-30T14:06:45.519Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '116';
+  var APP_VERSION = '117';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
