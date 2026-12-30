@@ -162,6 +162,8 @@
 
   .modal { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 20; display: flex; align-items: flex-end; justify-content: center; }
   .modal .sheet { background: #fff; width: 100%; max-width: 640px; max-height: 92vh; overflow: auto; border-radius: 14px 14px 0 0; padding: 16px 16px 24px; }
+  html.nopull, html.nopull body { overscroll-behavior-y: none; }
+  .modal .sheet { overscroll-behavior-y: contain; }
   .modal h3 { margin: 0 0 6px; }
   .modal .foot { display: flex; gap: 8px; margin-top: 16px; }
   .modal .foot .btn { flex: 1; }
@@ -408,7 +410,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-30T15:47:20.260Z";
+window.CK_BUILD = "2026-12-30T16:15:11.843Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -571,7 +573,7 @@ window.CK_BUILD = "2026-12-30T15:47:20.260Z";
       .login(email, pin);
   }
   function logout(expired) {
-    S.token = ''; S.user = null; store.del('ck_token'); store.del('ck_boot'); store.del('ck_stats'); statsMem = null; showLogin();
+    S.token = ''; S.user = null; store.del('ck_token'); store.del('ck_boot'); store.del('ck_stats'); statsMem = null; try { sessionStorage.removeItem('ck_ui'); } catch (e) { /* ignore */ } showLogin();
     if (expired) $('loginErr').textContent = 'Your session ended. Please sign in again.';
   }
 
@@ -690,12 +692,30 @@ window.CK_BUILD = "2026-12-30T15:47:20.260Z";
       return c.d;
     } catch (e) { return null; }
   }
+  /* Dragging down reloads the page: the tab and what was chosen on it come back. Kept only until the app is closed (sessionStorage). */
+  var UI_S = ['tab', 'pendingFilter', 'mineOnly', 'bmBranch', 'todayDay', 'todayDriver'], UI_H = ['q', 'range', 'from', 'to', 'fr', 'tp', 'mine', 'prob', 'sys'];
+  function saveUi() {
+    if (!S.user) return;
+    var o = { u: S.user.email, day: S.today, s: {}, h: {} };
+    UI_S.forEach(function (k) { o.s[k] = S[k]; }); UI_H.forEach(function (k) { o.h[k] = H[k]; });
+    try { sessionStorage.setItem('ck_ui', JSON.stringify(o)); } catch (e) { /* private window: starts on the first page */ }
+  }
+  /** Returns the tab to open, '' = the first one. Checked again on drawing: a filter or day that is gone falls back to all. */
+  function restoreUi() {
+    var o = null; try { o = JSON.parse(sessionStorage.getItem('ck_ui') || 'null'); } catch (e) { /* ignore */ }
+    if (!o || !o.s || !o.h || o.u !== S.user.email) return '';
+    UI_S.forEach(function (k) { if (k !== 'tab' && o.s[k] !== undefined) S[k] = o.s[k]; }); UI_H.forEach(function (k) { if (o.h[k] !== undefined) H[k] = o.h[k]; });
+    if (S.todayDay && S.todayDay < S.today) S.todayDay = '';
+    return tabsFor().some(function (t) { return t.id === o.s.tab; }) ? o.s.tab : '';
+  }
+  window.addEventListener('pagehide', saveUi);
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') saveUi(); });
   function showApp(keepTab) {
     $('login').classList.add('hidden');
     ['view', 'tabs', 'topbar'].forEach(function (id) { $(id).classList.remove('hidden'); });
     $('who').textContent = S.user.name + ' · ' + S.user.role;
     buildTabs();
-    go(keepTab && S.tab ? S.tab : tabsFor()[0].id);
+    go(keepTab && S.tab ? S.tab : restoreUi() || tabsFor()[0].id);
     setTimeout(prefetchStats, 2500);
     pushBanner();
     setTimeout(refreshPushToken, 6000);
@@ -4059,8 +4079,8 @@ window.CK_BUILD = "2026-12-30T15:47:20.260Z";
   }
 
   /* ---------------- Modal ---------------- */
-  function openModal(html) { $('modalBody').innerHTML = html; $('modal').classList.remove('hidden'); }
-  function closeModal() { $('modal').classList.add('hidden'); $('modalBody').innerHTML = ''; }
+  function openModal(html) { $('modalBody').innerHTML = html; $('modal').classList.remove('hidden'); document.documentElement.classList.add('nopull'); }   // no pull-down refresh: it would lose what is typed
+  function closeModal() { document.documentElement.classList.remove('nopull'); $('modal').classList.add('hidden'); $('modalBody').innerHTML = ''; }
 
   /* ---------------- Events (delegated) ---------------- */
   document.addEventListener('click', function (e) {
@@ -4219,7 +4239,7 @@ window.CK_BUILD = "2026-12-30T15:47:20.260Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '120';
+  var APP_VERSION = '121';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
