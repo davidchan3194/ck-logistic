@@ -404,7 +404,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-30T14:39:23.307Z";
+window.CK_BUILD = "2026-12-30T14:51:13.761Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -979,7 +979,7 @@ window.CK_BUILD = "2026-12-30T14:39:23.307Z";
   function idTag(d) { return d.plate ? ' <span class="ptag">plate</span>' : ''; }
   /** Same as sameModel_ on the server: Y15 = Y15ZR when the number is the same. */
   function sameModel(a, b) {
-    var x = String(a || '').toUpperCase().replace(/[^A-Z0-9]/g, ''), y = String(b || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    var k = function (v) { return String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/O/g, '0').replace(/I/g, '1'); }, x = k(a), y = k(b);   // letter O = zero, I = 1, as on the server
     return !x || !y || x === y || (Math.min(x.length, y.length) >= 2 && (x.indexOf(y) >= 0 || y.indexOf(x) >= 0));
   }
   /** Other open jobs with the same number that no admin has marked "Not a double". */
@@ -1494,8 +1494,13 @@ window.CK_BUILD = "2026-12-30T14:39:23.307Z";
       var sig = key + '|' + p.model + '|' + p.color + '|' + p.from + '|' + finalTo;
       if (warns.length && warned !== sig) {
         warned = sig;
-        $('fWarn').innerHTML = '&#x26A0; <b>Possible double entry</b><br>' + warns.slice(0, 3).join('<br>') + '<br><span class="muted">Check it. If it is really a different bike, tap Save anyway.</span>' +
+        // The number is already open under another model: the same bike can be asked for here too.
+        var ask = !isMgr() && S.deliveries.filter(function (x) { return x.id !== d.id && chKey(x.chassis) === key && mayWant(x); })[0];
+        $('fWarn').innerHTML = '&#x26A0; <b>Possible double entry</b><br>' + warns.slice(0, 3).join('<br>') +
+          (ask ? '<br><b>Same bike?</b> Do not save it again:<br><button class="btn small primary" id="fWant" style="margin:6px 0">I need this bike</button>' : '') +
+          '<br><span class="muted">Check it. If it is really a different bike, tap Save anyway.</span>' +
           (needWhy && !isMgr() ? '<label style="margin-top:8px">Why is it not a double? The office will see this.<input id="fWhy" maxlength="200" placeholder="e.g. Checked: different bike, full chassis is different"></label>' : '');
+        if (ask) $('fWant').onclick = function () { wantForm(ask, p.to); };
         $('fWarn').classList.remove('hidden'); $('fSave').textContent = 'Save anyway';
         $('fWarn').scrollIntoView({ block: 'nearest' });
         return;
@@ -4165,7 +4170,7 @@ window.CK_BUILD = "2026-12-30T14:39:23.307Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '118';
+  var APP_VERSION = '119';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
