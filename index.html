@@ -62,6 +62,26 @@
   .chip.on { background: var(--ink); color: #fff; border-color: var(--ink); }
   .daypick { overflow: visible; }
   .daypick .chip { flex: 1 1 0; padding: 8px 2px; text-align: center; white-space: nowrap; }
+  .wrapc { flex-wrap: wrap; overflow: visible; }
+  .weeknav { align-items: center; margin: 4px 0 10px; }
+  .weeknav .btn { flex: 0 0 44px; font-size: 20px; }
+  .weeknav b { flex: 1; text-align: center; }
+  .weeknav b span { display: block; font-size: 12px; font-weight: 400; }
+  .weekt { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  .weekt th { font-size: 12.5px; padding: 4px; }
+  .weekt tbody th { text-align: left; }
+  .weekt th:first-child { width: 58px; }
+  .weekt tbody th span { display: block; font-weight: 400; color: var(--muted); }
+  .weekt td { padding: 3px; text-align: center; font-size: 13.5px; border-top: 1px solid var(--line); }
+  .weekt tbody th { border-top: 1px solid var(--line); }
+  .weekt .old { opacity: .55; }
+  .weekt .now th { color: var(--brand); }
+  .weekt .pick td, .weekt .pick { border-top: 0; }
+  .weekt .chips { flex-wrap: wrap; overflow: visible; margin: 2px 0 4px; justify-content: center; }
+  .wkc { width: 100%; min-height: 42px; border: 1px dashed var(--line); border-radius: 8px; background: #fff; font: inherit; color: var(--muted); cursor: pointer; padding: 4px 2px; }
+  .wkc.set { border-style: solid; color: var(--ink); font-weight: 600; background: #f5f3ff; }
+  .wkc.chg { border-color: #b45309; }
+  .wkc.on { outline: 2px solid var(--ink); }
   .daychips .chip { border-radius: 12px; padding: 6px 2px; }
   .daychips .chip b { display: block; font-size: 12px; }
 
@@ -382,7 +402,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-29T09:30:11.721Z";
+window.CK_BUILD = "2026-12-30T07:08:54.033Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -845,7 +865,8 @@ window.CK_BUILD = "2026-12-29T09:30:11.721Z";
     var h = '<div class="toolbar"><div class="grow"><b>' + list.length + '</b> waiting for delivery</div>';
     if (isRole('Admin', 'Sub Admin', 'Salesman', 'Branch Manager')) h += '<button class="btn small" id="scanBtn" title="Add bikes from a DO, an invoice or motor photos">&#x1F4C4; DO / photos</button> <button class="btn primary small" id="newBtn">+ New</button>';
     h += '</div>';
-    if (isMgr() && list.length) h += '<button class="btn block" id="planBtn" style="margin:0 0 10px">&#x2728; Suggest trips</button>';
+    if (isMgr()) h += '<div class="row" style="margin:0 0 10px">' + (list.length ? '<button class="btn" id="planBtn">&#x2728; Suggest trips</button>' : '') + '<button class="btn" data-week>&#x1F4C5; Week plan</button></div>';
+    h += nextLorries();
     h += receiveBanner() + arriveBanner() + bmChips;
     if (isRole('Salesman', 'Admin', 'Sub Admin')) h += '<div class="chips"><span class="chip ' + (S.mineOnly ? 'on' : '') + '" id="mineChip">Only mine</span></div>';
     h += '<div class="chips"><span class="chip ' + (S.pendingFilter === 'ALL' ? 'on' : '') + '" data-f="ALL">All (' + list.length + ')</span>' +
@@ -877,7 +898,7 @@ window.CK_BUILD = "2026-12-29T09:30:11.721Z";
           (isMgr() ? '<input type="checkbox" class="selgrp" data-to="' + esc(g) + '"' + (all ? ' checked' : '') + ' aria-label="Select all to ' + esc(g) + '">' : '') +
           (g === 'TBC' ? '<span>To <b>TBC</b> – needs destination</span>' : '<span>To <b>' + esc(g) + '</b>' + (isDl(g) ? ' <span class="dtag">dealer</span>' : '') + '</span>') + '<span class="gcount">' + items.length + '</span></div>' +
           '<div class="tscroll"><table class="ptable fixed pend"><colgroup>' + (isMgr() ? '<col class="c-ck" style="width:34px">' : '') +
-          '<col class="c-dt" style="width:70px"><col class="c-ch" style="width:104px"><col class="c-md" style="width:92px"><col class="c-co" style="width:78px"><col class="c-fr" style="width:96px"><col></colgroup><thead><tr>' + (isRole('Admin') ? '<th></th>' : '') +
+          '<col class="c-dt" style="width:70px"><col class="c-ch" style="width:104px"><col class="c-md" style="width:92px"><col class="c-co" style="width:78px"><col class="c-fr" style="width:96px"><col></colgroup><thead><tr>' + (isMgr() ? '<th></th>' : '') +
           '<th>Date</th><th>Chassis<span class="pc-only">/Plate</span></th><th>Model</th><th>Colour</th><th>From</th><th>Remark</th></tr></thead><tbody>';
         items.forEach(function (d) {
           var w = daysSince(d.dateAdded), od = isOverdue(d);
@@ -2710,6 +2731,7 @@ window.CK_BUILD = "2026-12-29T09:30:11.721Z";
       '<div class="k">Status</div><div><span class="badge ' + esc(d.status) + '">' + esc(d.status) + '</span></div>' +
       '<div class="k">Added</div><div>' + esc(addedText(d)) + ' by ' + esc(personName(d.salesman)) + '</div>' +
       (d.neededBy || d.urgent ? '<div class="k">Needed by</div><div>' + (d.neededBy ? esc(d.neededBy) + ' ' : '') + needBadges(d) + '</div>' : '') +
+      nextLine(d) +
       (d.driver ? '<div class="k">Driver</div><div>' + esc(personName(d.driver)) + '</div>' : '') +
       (d.tripStartedAt ? '<div class="k">Trip started</div><div>' + esc(d.tripStartedAt) + '</div>' : '') +
       (d.deliveryDate ? '<div class="k">Delivered</div><div>' + esc(d.deliveredAt || d.deliveryDate) + '</div>' : '') +
@@ -3347,6 +3369,7 @@ window.CK_BUILD = "2026-12-29T09:30:11.721Z";
     if (!S.notes.length) h += '<div class="empty">No tasks.</div>';
     if (isRole('Driver', 'Admin')) h += expenseList();
     if (isRole('Admin')) h += vehicleList();
+    h += '<h2>Week plan</h2><button class="btn block" data-week>&#x1F4C5; Which area each lorry goes to</button>';
     if (isMgr()) h += holidayList();
     if (isRole('Admin')) h += '<h2>Daily summary email</h2><p class="muted" style="font-size:13px">Sent every day at about 6pm: delivered, pending, late and urgent jobs, held bikes and expenses. ' +
       'It goes to all admins, or to the emails in the sheet\'s Settings tab, row "Daily summary to". Set row "Daily summary" to No to stop it.</p>' +
@@ -3460,15 +3483,139 @@ window.CK_BUILD = "2026-12-29T09:30:11.721Z";
         .then(function () { closeModal(); toast('Vehicle saved'); afterWrite(); });
     };
   }
+  /* ---- Week plan: the area of each lorry per working day (Week.js). Office edits, everyone else looks ---- */
+  function areaInfo() { return (S.lists && S.lists.areas) || { names: [], of: {}, join: {}, guess: {}, home: [], miss: [] }; }
+  /** The area(s) a bike belongs to. Between two areas, the one away from the lorries counts (KRR to SBG = Subang). */
+  function bikeAreas(d) {
+    var A = areaInfo(), a = [A.of[d.from], A.of[d.to]].filter(function (x, i, all) { return x && all.indexOf(x) === i; });
+    if (a.length > 1) { var away = a.filter(function (x) { return A.home.indexOf(x) < 0; }); if (away.length) a = away; }
+    return a;
+  }
+  /** The next planned day on which one lorry covers all these areas, '' when there is none. From 4pm today no longer counts. */
+  function nextArea(areas) {
+    if (!areas.length) return '';
+    var from = defaultDay();
+    return ((S.lists && S.lists.week) || []).filter(function (w) {
+      return w.date >= from && !isOffDay(w.date) && areas.every(function (a) { return w.areas.indexOf(a) >= 0; });
+    }).map(function (w) { return w.date; }).sort()[0] || '';
+  }
+  /** Salesman and Branch Manager, on Pending: when a lorry is planned for their branches. */
+  function nextLorries() {
+    var L = myBranches().map(function (b) { var a = areaInfo().of[b], x = a ? nextArea([a]) : ''; return x ? '<b>' + esc(b) + '</b> ' + esc(dayLabel(x)) : ''; }).filter(Boolean);
+    return L.length ? '<div class="hubbox" role="button" data-week style="cursor:pointer;margin:0 0 10px;font-size:13.5px">&#x1F69A; Next lorry planned: ' + L.join(' · ') + '</div>' : '';
+  }
+  function nextLine(d) {
+    var a = d.status === 'Pending' ? bikeAreas(d) : [], x = nextArea(a);
+    return x ? '<div class="k">Next lorry</div><div>' + esc(dayLabel(x)) + ' <span class="muted" style="font-size:12px">(' + esc(a.join(' + ')) + ', may change)</span></div>' : '';
+  }
+  /** Monday of the week of a date. */
+  function mondayOf(iso) { return shiftDate(iso, -((new Date(iso + 'T00:00:00Z').getUTCDay() + 6) % 7)); }
+  function weekForm(w) {
+    var L = S.lists || {}, A = areaInfo(), vs = (L.vehicles || []).filter(function (v) { return v.base && v.capacity; }); if (!vs.length) vs = L.vehicles || [];
+    if (!w) { var m0 = mondayOf(S.today); if (defaultDay() > shiftDate(m0, 6)) m0 = shiftDate(m0, 7); w = { mon: m0, edit: {}, cell: '' }; }   // Saturday evening: next week
+    var saved = {}; (L.week || []).forEach(function (x) { saved[x.date + '|' + x.plate] = x.areas; });
+    var get = function (k) { return w.edit[k] || saved[k] || []; }, n = Object.keys(w.edit).length, mayEdit = isMgr() && vs.length > 0;
+    var days = [0, 1, 2, 3, 4, 5, 6].map(function (i) { return shiftDate(w.mon, i); }).filter(function (x) { return (L.restDays || []).indexOf(new Date(x + 'T00:00:00Z').getUTCDay()) < 0; });
+    var last = days[days.length - 1], this0 = mondayOf(S.today), hol = {}; (L.holidays || []).forEach(function (x) { hol[x.date] = x.name || 'Holiday'; });
+    var h = '<h3>&#x1F4C5; Week plan</h3><div class="row weeknav"><button class="btn small" id="wkPrev" aria-label="Week before"' + (w.mon <= shiftDate(this0, -7) ? ' disabled' : '') + '>&lsaquo;</button><b>' + esc(shortDate(w.mon) + ' – ' + shortDate(last)) +
+      '<span class="muted">' + (w.mon === this0 ? 'This week' : w.mon === shiftDate(this0, 7) ? 'Next week' : w.mon < this0 ? 'Last week' : '') + '</span></b><button class="btn small" id="wkNext" aria-label="Week after"' + (w.mon >= shiftDate(this0, 21) ? ' disabled' : '') + '>&rsaquo;</button></div>';
+    if (!vs.length) h += '<p class="muted">No lorries in the list yet.</p>';
+    else {
+      h += '<table class="weekt"><thead><tr><th></th>' + vs.map(function (v) { return '<th>' + esc(v.plate) + '</th>'; }).join('') + '</tr></thead><tbody>';
+      days.forEach(function (x) {
+        var old = x < S.today, off = hol[x];
+        h += '<tr class="' + (old ? 'old' : x === S.today ? 'now' : '') + '"><th>' + esc(['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(x + 'T00:00:00Z').getUTCDay()]) + '<span>' + esc(shortDate(x)) + '</span></th>';
+        if (off) h += '<td colspan="' + vs.length + '" class="muted">' + esc(off) + ' – no lorry</td>';
+        else vs.forEach(function (v) {
+          var k = x + '|' + v.plate, a = get(k), txt = a.map(esc).join('<br>');
+          h += '<td>' + (mayEdit && !old ? '<button class="wkc' + (a.length ? ' set' : '') + (w.cell === k ? ' on' : '') + (w.edit[k] ? ' chg' : '') + '" data-cell="' + esc(k) + '" aria-label="' + esc(dayLabel(x) + ' ' + v.plate) + '">' + (txt || '+') + '</button>' : txt || '<span class="muted">–</span>') + '</td>';
+        });
+        h += '</tr>';
+        if (!off && w.cell.slice(0, 10) === x) h += '<tr class="pick"><td colspan="' + (vs.length + 1) + '"><div class="chips">' + A.names.map(function (a) { return '<span class="chip' + (get(w.cell).indexOf(a) >= 0 ? ' on' : '') + '" role="button" data-warea="' + esc(a) + '">' + esc(a) + '</span>'; }).join('') + '</div></td></tr>';
+      });
+      h += '</tbody></table><p class="muted" style="font-size:12px;margin:6px 0 0">' + (mayEdit ? 'Tap a box, then its area. You can choose two. ' : '') + 'Empty = no area chosen. The plan may change; urgent bikes can go on any day.</p>';
+      if (mayEdit) h += '<button class="btn small" id="wkCopy" style="margin-top:8px">Copy the week before into empty boxes</button>';
+    }
+    // Waiting bikes per area
+    var by = {}, pend = S.deliveries.filter(function (d) { return d.status === 'Pending'; });
+    pend.forEach(function (d) { var a = bikeAreas(d), k = a.join(' + ') || 'No area yet'; (by[k] = by[k] || []).push(d); });
+    var names = A.names.concat(Object.keys(by).filter(function (k) { return A.names.indexOf(k) < 0; }).sort());
+    h += '<h2 style="margin-top:16px">Waiting in Pending</h2><table class="ptable"><thead><tr><th>Area</th><th class="num">Bikes</th><th class="num">Oldest</th><th>Next lorry</th></tr></thead><tbody>' + names.map(function (k) {
+      var b = by[k] || [], old = b.reduce(function (m, d) { return Math.max(m, daysSince(d.dateAdded) || 0); }, 0), hot = b.filter(function (d) { return d.urgent; }).length, x = k === 'No area yet' ? '' : nextArea(k.split(' + '));
+      return '<tr><td>' + esc(k) + '</td><td class="num"><b>' + b.length + '</b>' + (hot ? ' <span class="late">(' + hot + ' urgent)</span>' : '') + '</td><td class="num">' + (b.length ? old + 'd' : '') + '</td><td class="nowrap">' + (x ? esc(dayLabel(x)) : '<span class="muted">not planned</span>') + '</td></tr>';
+    }).join('') + '</tbody></table>';
+    h += '<button class="btn small" id="wkAreas" style="margin-top:12px">Branches and dealers in each area</button>';
+    openModal(h + '<div class="foot"><button class="btn" data-close>Close</button>' + (mayEdit ? '<button class="btn primary" id="wkSave"' + (n ? '' : ' disabled') + '>' + (n ? 'Save ' + n + (n > 1 ? ' changes' : ' change') : 'Save') + '</button>' : '') + '</div>');
+    var put = function (k, a) { if (a.join() === (saved[k] || []).join()) delete w.edit[k]; else w.edit[k] = a; };
+    var go = function (d) { return function () { w.mon = shiftDate(w.mon, d); w.cell = ''; weekForm(w); }; };
+    $('wkPrev').onclick = go(-7); $('wkNext').onclick = go(7);
+    $('wkAreas').onclick = function () { areasForm(w); };
+    [].forEach.call(document.querySelectorAll('[data-cell]'), function (x) { x.onclick = function () { var k = x.getAttribute('data-cell'); w.cell = w.cell === k ? '' : k; weekForm(w); }; });
+    [].forEach.call(document.querySelectorAll('[data-warea]'), function (x) { x.onclick = function () {
+      var a = x.getAttribute('data-warea'), cur = get(w.cell);
+      put(w.cell, A.names.filter(function (y) { return y === a ? cur.indexOf(a) < 0 : cur.indexOf(y) >= 0; })); weekForm(w);
+    }; });
+    if ($('wkCopy')) $('wkCopy').onclick = function () {
+      var c = 0; days.forEach(function (x) { vs.forEach(function (v) {
+        var k = x + '|' + v.plate, a = get(shiftDate(x, -7) + '|' + v.plate);
+        if (x >= S.today && !hol[x] && !get(k).length && a.length) { put(k, a.slice()); c++; }
+      }); });
+      weekForm(w); toast(c ? c + (c > 1 ? ' boxes' : ' box') + ' filled. Tap Save to keep them.' : 'Nothing to copy: the week before is empty, or these boxes are filled already.', !c);
+    };
+    if ($('wkSave')) $('wkSave').onclick = function () {
+      $('wkSave').disabled = true;
+      call('saveWeek', { rows: Object.keys(w.edit).map(function (k) { return { date: k.slice(0, 10), plate: k.slice(11), areas: w.edit[k] }; }) })
+        .then(function () { closeModal(); toast('Week plan saved'); afterWrite(); }, function () { if ($('wkSave')) $('wkSave').disabled = false; });
+    };
+  }
+  /** Which branch and dealer is in which area; the office may move one. */
+  function areasForm(w) {
+    var A = areaInfo(), of = function (n) { return Object.keys(A.of).filter(function (p) { return A.of[p] === n; }).sort(function (a, b) { return placeKey(a).localeCompare(placeKey(b)); }); };
+    var chip = function (p) { return isMgr() ? '<span class="chip" role="button" data-aplace="' + esc(p) + '">' + esc(p) + (A.guess[p] ? ' *' : '') + '</span>' : '<span class="chip" style="cursor:default">' + esc(p) + '</span>'; };
+    var h = '<h3>Areas</h3><p class="muted" style="font-size:12.5px">HQ is in no area: lorries can stop there any day.' + (isMgr() ? ' Tap a branch or dealer to move it. * = put with the nearest branch by the app.' : '') + '</p>';
+    A.names.forEach(function (n) {
+      var j = Object.keys(A.join).filter(function (p) { return A.join[p].indexOf(n) >= 0 && A.of[p] !== n; });
+      h += '<h2>' + esc(n) + '</h2><div class="chips wrapc">' + of(n).map(chip).join('') + '</div>' + (j.length ? '<p class="muted" style="font-size:12px;margin:0">' + esc(j.join(', ')) + ' can join this trip when there is room.</p>' : '');
+    });
+    if (A.miss.length && isMgr()) h += '<h2>No area yet</h2><p class="muted" id="arMsg" style="font-size:12px">Working out the nearest branch…</p><div class="chips wrapc">' + A.miss.map(chip).join('') + '</div>';
+    openModal(h + '<div class="foot"><button class="btn" id="arBack">Back</button></div>');
+    $('arBack').onclick = function () { S.areaRun = 0; weekForm(w); };
+    [].forEach.call(document.querySelectorAll('[data-aplace]'), function (x) { x.onclick = function () { S.areaRun = 0; moveArea(x.getAttribute('data-aplace'), w); }; });
+    if (!$('arMsg')) return;
+    var mine = S.areaRun = Date.now() + Math.random(), tries = 0, gone = function () { return S.areaRun !== mine || !$('arMsg'); };
+    var ask = function () {
+      call('fillAreas', { noLookup: tries >= 15 }, true).then(function (r) {
+        if (gone()) return;
+        if (r.more && tries++ < 15) { $('arMsg').textContent = 'Working out the nearest branch… ' + r.more + ' roads left.'; return ask(); }
+        var found = r.areas.miss.length < A.miss.length; S.lists.areas = r.areas;
+        if (found) return areasForm(w);
+        $('arMsg').textContent = 'No road distance found, usually because the address is missing. Tap one to choose its area.';
+      }).catch(function (e) { if (!gone()) $('arMsg').textContent = (e && e.message) || 'Could not work it out now. Tap one to choose its area.'; });
+    };
+    ask();
+  }
+  function moveArea(p, w) {
+    var A = areaInfo();
+    openModal('<h3>' + esc(p) + '</h3><label style="margin-bottom:4px">Area</label><div class="chips wrapc" id="maPick">' + A.names.map(function (n) { return '<span class="chip' + (A.of[p] === n ? ' on' : '') + '" role="button" data-n="' + esc(n) + '">' + esc(n) + '</span>'; }).join('') + '</div><div class="foot"><button class="btn" id="maBack">Back</button></div>');
+    $('maBack').onclick = function () { areasForm(w); };
+    $('maPick').onclick = function (e) {
+      var c = e.target.closest('[data-n]'); if (!c) return; var n = c.getAttribute('data-n');
+      if (A.of[p] === n && !A.guess[p]) { areasForm(w); return; }
+      call('setArea', { place: p, area: n }).then(function () {
+        A.of[p] = n; delete A.guess[p]; A.miss = A.miss.filter(function (x) { return x !== p; });
+        toast(p + ' is now in ' + n); areasForm(w); afterWrite();
+      });
+    };
+  }
   /* ---- Suggest trips (Admin / Sub Admin): the server works out the routes (Plan.js); nothing changes until Confirm ---- */
   function planForm(q) {
     if (!q.day) q.day = defaultDay();
     openModal('<h3>&#x2728; Suggest trips</h3>' + dayPick('plDay', q.day) + '<p id="plMsg" class="muted">Working out the routes…</p><div class="foot"><button class="btn" data-close>Close</button></div>');
-    wireDayPick('plDay', function (x) { planForm({ day: x, lorries: q.lorries }); });
+    wireDayPick('plDay', function (x) { planForm({ day: x, lorries: q.lorries, noWeek: q.noWeek }); });
     var mine = S.planRun = (S.planRun || 0) + 1, tries = 0;
     var gone = function () { return mine !== S.planRun || !$('plMsg'); };   // closed, or another one was started
     var ask = function () {
-      call('suggestTrips', { day: q.day, lorries: q.lorries, exclude: q.exclude, go: q.go, fill: q.fill, noLookup: tries >= 12 }, true).then(function (r) {
+      call('suggestTrips', { day: q.day, lorries: q.lorries, exclude: q.exclude, go: q.go, fill: q.fill, noWeek: !!q.noWeek, noLookup: tries >= 12 }, true).then(function (r) {
         if (gone()) return;
         if (r.more) { tries++; $('plMsg').textContent = 'Getting road distances from Google Maps (first time only)… ' + r.more + ' left.'; return ask(); }
         planShow(r, q);
@@ -3501,8 +3648,9 @@ window.CK_BUILD = "2026-12-29T09:30:11.721Z";
         return '<div style="margin:4px 0 8px"><label class="urgbox" style="margin:0"><input type="checkbox" class="plOn" data-p="' + esc(x.plate) + '" style="width:auto"' + (x.on ? ' checked' : '') + '> ' + esc(x.plate) +
           '<span class="muted" style="font-weight:400;font-size:12px">&nbsp;' + (x.base ? 'base ' + esc(x.base) : '') + (x.capacity ? ' · ' + x.capacity + ' bikes' : '') + '</span></label>' +
           '<select class="plDrv" data-p="' + esc(x.plate) + '" aria-label="Driver of ' + esc(x.plate) + '">' + opts(driverChoices(), x.driver, 'Choose driver') + '</select>' +
+          (r.hasWeek && r.week && x.on ? '<div style="font-size:12.5px;margin-top:2px">&#x1F4C5; ' + (x.areas && x.areas.length ? 'Area: <b>' + esc(x.areas.join(' + ')) + '</b>' : 'No area planned, goes anywhere') + '</div>' : '') +
           (x.problem ? '<div style="color:#b91c1c;font-size:12.5px">' + esc(x.problem) + '</div>' : '') + '</div>';
-      }).join('') + '<button class="btn small" id="plAgain">Make again</button></div>';
+      }).join('') + (r.hasWeek ? '<label class="urgbox" style="margin:0 0 8px"><input type="checkbox" id="plWeek" style="width:auto"' + (r.week ? ' checked' : '') + '> Follow the week plan</label>' : '') + '<button class="btn small" id="plAgain">Make again</button></div>';
     if (!r.trips.length) h += '<p class="muted">Tick at least one lorry and fix what is shown in red, then tap Make again.</p>';
     // Far trips with too few bikes: the office decides.
     var asked = {}, asks = r.ask || [];
@@ -3550,11 +3698,13 @@ window.CK_BUILD = "2026-12-29T09:30:11.721Z";
         return { plate: x.plate, on: on.checked, driver: dr.value };
       });
     };
-    wireDayPick('plDay', function (x) { planForm({ day: x, lorries: settings() }); });
+    var noWeek = function () { return $('plWeek') ? !$('plWeek').checked : !!q.noWeek; };
+    wireDayPick('plDay', function (x) { planForm({ day: x, lorries: settings(), noWeek: noWeek() }); });
+    if ($('plWeek')) $('plWeek').onchange = function () { planForm(again()); };
     var changed = function () { if ($('plGo')) { $('plGo').disabled = true; $('plGo').textContent = 'Tap Make again first'; } };
     [].forEach.call(document.querySelectorAll('.plOn,.plDrv'), function (x) { x.onchange = changed; });
     [].forEach.call(document.querySelectorAll('.plB'), function (x) { x.onchange = function () { if (x.checked) delete out[x.value]; else out[x.value] = 1; }; });
-    var again = function (go) { return { day: r.day, lorries: settings(), exclude: Object.keys(out), go: (q.go || []).concat(go || []), fill: q.fill || [] }; };
+    var again = function (go) { return { day: r.day, noWeek: noWeek(), lorries: settings(), exclude: Object.keys(out), go: (q.go || []).concat(go || []), fill: q.fill || [] }; };
     // A display bike the office adds to fill a far trip counts like a normal bike for this plan.
     [].forEach.call(document.querySelectorAll('.plShow'), function (x) { x.onclick = function () { var a = again(); a.fill = a.fill.concat(x.getAttribute('data-id')); planForm(a); }; });
     $('plAgain').onclick = function () { planForm(again()); };
@@ -3676,6 +3826,7 @@ window.CK_BUILD = "2026-12-29T09:30:11.721Z";
     if (t.id === 'uAdd') return userForm(null);
     if (t.id === 'expBtn' || t.id === 'expBtn2') return expenseForm();
     if (t.id === 'vehAdd') return vehicleForm(null);
+    if (t.closest('[data-week]')) return weekForm();
     if (t.id === 'holAdd') return holidayForm();
     if (t.hasAttribute('data-holdel')) { t.disabled = true; return call('removeHoliday', { date: t.getAttribute('data-holdel') }).then(function () { toast('Holiday removed'); afterWrite(); }, function () { t.disabled = false; }); }
     if (t.id === 'sumBtn') return call('sendSummary', {}).then(function (r) { toast('Sent to ' + r.to.join(', ')); });
@@ -3804,7 +3955,7 @@ window.CK_BUILD = "2026-12-29T09:30:11.721Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '112';
+  var APP_VERSION = '113';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
