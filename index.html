@@ -404,7 +404,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-30T14:26:03.239Z";
+window.CK_BUILD = "2026-12-30T14:39:23.307Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -795,7 +795,7 @@ window.CK_BUILD = "2026-12-30T14:26:03.239Z";
     if (o.stop) h += '<div class="stop">' + esc(d.stop || '–') + '</div>';
     h += '<div class="main"><div class="title">' + esc(d.model) + ' · ' + esc(d.color) + '</div>' +
       '<div class="sub">' + esc(d.chassis) + ' &nbsp;|&nbsp; ' + esc(d.from) + ' &rarr; <b>' + esc(d.to) + '</b>' +
-        (thenTo(d) ? ' <span class="badge via">then &rarr; ' + esc(thenTo(d)) + '</span>' : '') + (d.legOf ? ' <span class="badge via">next leg</span>' : '') + '</div>' +
+        (thenTo(d) ? ' <span class="badge via">then &rarr; ' + esc(thenTo(d)) + '</span>' : '') + (d.leg ? ' <span class="badge via">comes to ' + esc(d.from) + ' first</span>' : '') + (d.legOf ? ' <span class="badge via">next leg</span>' : '') + '</div>' +
       '<div class="sub"><span class="badge ' + esc(d.status) + '">' + esc(d.status) + '</span> ' +
       (late ? '<span class="badge late">waiting ' + waited + ' days</span> ' : '') +
       (doublesOf(d).length ? '<span class="badge late">&#x26A0; Double?</span> ' : '') + heldBadge(d) + needBadges(d) +
@@ -869,7 +869,7 @@ window.CK_BUILD = "2026-12-30T14:26:03.239Z";
     h += '</div>';
     if (isMgr()) h += '<div class="row" style="margin:0 0 10px">' + (list.length ? '<button class="btn" id="planBtn">&#x2728; Suggest trips</button>' : '') + '<button class="btn" data-week>&#x1F4C5; Week plan</button></div>';
     h += nextLorries();
-    h += wantBanner() + receiveBanner() + arriveBanner() + bmChips;
+    h += wantBanner() + legBanner() + receiveBanner() + arriveBanner() + bmChips;
     if (isRole('Salesman', 'Admin', 'Sub Admin')) h += '<div class="chips"><span class="chip ' + (S.mineOnly ? 'on' : '') + '" id="mineChip">Only mine</span></div>';
     h += '<div class="chips"><span class="chip ' + (S.pendingFilter === 'ALL' ? 'on' : '') + '" data-f="ALL">All (' + list.length + ')</span>' +
       (nDb ? '<span class="chip hot ' + (S.pendingFilter === '_DB' ? 'on' : '') + '" data-f="_DB">&#x26A0; Double? (' + nDb + ')</span>' : '') +
@@ -984,6 +984,7 @@ window.CK_BUILD = "2026-12-30T14:26:03.239Z";
   }
   /** Other open jobs with the same number that no admin has marked "Not a double". */
   function doublesOf(d) {
+    if (d.leg) return [];
     if (!isOpen(d) || isRole('Driver')) return [];
     var k = chKey(d.chassis); if (!k) return [];
     var ok = function (a, b) { return (' ' + (a.dupOk || '') + ' ').indexOf(' ' + b.id + ' ') >= 0; };
@@ -1645,15 +1646,26 @@ window.CK_BUILD = "2026-12-30T14:26:03.239Z";
       h += '<div class="row" style="align-items:center;margin-top:8px"><div style="flex:3">' + esc(d.model + ' ' + d.color) +
         '<div class="muted" style="font-size:12px">' + esc(d.chassis) + ' · ' + esc(d.from) + ' → ' + esc(last) + '</div>' +
         (last === 'TBC' ? '' : '<select class="viaIn" data-id="' + esc(d.id) + '" data-was="' + esc(thenTo(d) ? d.to : '') + '" aria-label="Via interchange" style="margin-top:4px;padding:6px 8px;font-size:13px">' +
-          '<option value="">Direct – no interchange</option>' + hubs.map(function (b) { return '<option value="' + esc(b) + '"' + (thenTo(d) && d.to === b ? ' selected' : '') + '>Via ' + esc(b) + ' (drop here first)</option>'; }).join('') + '</select>') +
+          '<option value="">Direct – no interchange</option>' + hubs.map(function (b) { return '<option value="' + esc(b) + '"' + (thenTo(d) && d.to === b ? ' selected' : '') + '>Via ' + esc(b) + ' (drop here first)</option>'; }).join('') + '</select><div class="legIn" data-id="' + esc(d.id) + '" data-last="' + esc(last) + '"></div>') +
         '</div><input style="flex:1" class="stopIn" data-id="' + esc(d.id) + '" inputmode="numeric" value="' + stopOf[d.to] + '"></div>';
     });
     openModal('<h3>Plan ' + items.length + (items.length > 1 ? ' bikes' : ' bike') + '</h3>' +
       '<label style="margin-bottom:4px">Day</label>' + dayPick('sDay', defaultDay()) +
       '<label>Driver<select id="sDriver">' + opts(drivers, '', 'Choose driver') + '</select></label>' +
-      '<p class="muted" style="font-size:12px;margin:10px 0 0">Stop number = delivery order (1 = first stop). Bikes for the last stop are loaded first. Via = the driver drops the bike at that branch; the next leg then shows in Pending.</p>' + h +
+      '<p class="muted" style="font-size:12px;margin:10px 0 0">Stop number = delivery order (1 = first stop). Bikes for the last stop are loaded first. Via = the driver drops the bike at that branch; plan the next leg here too, or later (it then shows in Pending).</p>' + h +
       '<div class="foot"><button class="btn" data-close>Back</button><button class="btn primary" id="sGo">Schedule</button></div>');
-    var day = wireDayPick('sDay');
+    // Next leg of the bikes with an interchange: day (not before the first part) and driver.
+    var drawLegs = function () {
+      var days = legDays(planDayOf({ planDay: day() }));
+      [].forEach.call(document.querySelectorAll('.legIn'), function (x) {
+        var id = x.getAttribute('data-id'), via = document.querySelector('.viaIn[data-id="' + id + '"]').value, od = x.querySelector('.lgD'), ov = x.querySelector('.lgV'), d0 = od ? od.value : '', v0 = ov ? ov.value : '';
+        x.innerHTML = !via ? '' : '<div class="muted" style="font-size:12px;margin-top:6px">Next leg ' + esc(via) + ' → ' + esc(x.getAttribute('data-last')) + '</div><div class="row"><select class="lgD" aria-label="Day of the next leg" style="padding:6px 8px;font-size:13px">' +
+          opts(days.map(function (y) { return { value: y, label: dayLabel(y) }; }), days.indexOf(d0) >= 0 ? d0 : '', 'Plan later') + '</select><select class="lgV" aria-label="Driver of the next leg" style="padding:6px 8px;font-size:13px">' + opts(drivers, v0, 'Driver') + '</select></div>';
+      });
+    };
+    var day = wireDayPick('sDay', drawLegs);
+    [].forEach.call(document.querySelectorAll('.viaIn'), function (x) { x.onchange = drawLegs; });
+    drawLegs();
     $('sGo').onclick = function () {
       var driver = $('sDriver').value;
       if (!driver) { toast('Choose a driver.', true); return; }
@@ -1664,7 +1676,13 @@ window.CK_BUILD = "2026-12-30T14:26:03.239Z";
       if (bad) { toast('Stop numbers must be whole numbers.', true); return; }
       var vias = {}, nv = 0;
       Array.prototype.forEach.call(document.querySelectorAll('.viaIn'), function (s) { if (s.value !== s.getAttribute('data-was')) { vias[s.getAttribute('data-id')] = s.value; nv++; } });
-      var p = { ids: ids, driver: driver, stops: stops, day: day() }; if (nv) p.vias = vias;
+      var next = {}, nn = 0, half = false;
+      [].forEach.call(document.querySelectorAll('.legIn'), function (x) {
+        var a = x.querySelector('.lgD'), b = x.querySelector('.lgV'); if (!a || (!a.value && !b.value)) return;
+        if (!a.value || !b.value) half = true; next[x.getAttribute('data-id')] = { day: a.value, driver: b.value }; nn++;
+      });
+      if (half) { toast('Next leg: choose both the day and the driver, or leave both empty.', true); return; }
+      var p = { ids: ids, driver: driver, stops: stops, day: day() }; if (nv) p.vias = vias; if (nn) p.next = next;
       call('scheduleToday', p).then(function (res) {
         ids.forEach(function (id) { delete S.selected[id]; }); // they have left Pending: untick them
         closeModal(); toast(res && res.tomorrow ? 'Planned for ' + (res.when || 'tomorrow') : 'Added to today'); afterWrite();
@@ -1728,20 +1746,73 @@ window.CK_BUILD = "2026-12-30T14:26:03.239Z";
   /** '' = for today (or already on the lorry), else the later day a planned bike is for. */
   function lateDay(d) { return isTomorrow(d) ? planDayOf(d) : ''; }
   /** Start trip takes today's bikes first; when nothing is left for today, those of the next working day (loaded the evening before), never later ones. */
+  /* ---- Next leg of an interchange bike, planned ahead (Legs.js). It stays on the first job; lists show it as a line of its own. ---- */
+  function maxDay(a, b) { return a > b ? a : b; }
+  function legFrom(d) { return planDayOf({ planDay: maxDay(d.status === 'Scheduled' ? planDayOf(d) : '', S.today) }); }
+  function legPlan(d) {
+    if (!d.nextDay || !d.nextDriver || !thenTo(d) || d.finalTo === 'TBC' || (d.status !== 'Scheduled' && d.status !== 'In Transit')) return null;
+    return { day: planDayOf({ planDay: maxDay(d.nextDay, legFrom(d)) }), driver: d.nextDriver };
+  }
+  function mayLeg(d) { return (d.status === 'Scheduled' || d.status === 'In Transit') && !!thenTo(d) && d.finalTo !== 'TBC' && !d.leg && !S.queued[d.id]; }
+  function legRow(d) {
+    var g = legPlan(d); if (!g) return null;
+    return Object.assign({}, d, { id: 'leg:' + d.id, leg: d.id, from: d.to, to: d.finalTo, finalTo: '', status: 'Scheduled', planDay: g.day, driver: g.driver, stop: d.nextStop || '', heldAt: '', tripStartedAt: '', nextDay: '', wants: [] });
+  }
+  /** The day it reaches the interchange and the next 3 working days. */
+  function legDays(from) { var out = [from]; for (var i = 1; i < 60 && out.length < 4; i++) { var x = shiftDate(from, i); if (!isOffDay(x)) out.push(x); } return out; }
+  function legText(d) { var g = legPlan(d); return esc(d.to) + ' → ' + esc(thenTo(d)) + ': ' + (g ? '<b>' + esc(dayLabel(g.day)) + '</b>, ' + esc(shortName(g.driver)) : '<span class="muted">not planned yet</span>'); }
+  function legButton(d) { return isMgr() && mayLeg(d) ? '<button class="btn small" data-act="planleg" data-id="' + esc(d.id) + '">' + (legPlan(d) ? 'Change' : 'Plan') + ' next leg</button>' : ''; }
+  function legForm(items) {
+    var has = items.filter(legPlan), one = has.length === items.length && has.every(function (d) { return legPlan(d).day === legPlan(has[0]).day && legPlan(d).driver === legPlan(has[0]).driver; }) ? legPlan(has[0]) : null;
+    var days = legDays(items.map(legFrom).sort().pop()), sel = one ? one.day : days[1];
+    openModal('<h3>&#x1F501; Plan next leg</h3><div class="bulklist">' + items.map(function (d) {
+      return '<div><b>' + esc(d.chassis) + '</b> ' + esc(d.model + ' ' + d.color) + '<br><span class="muted">' + esc(d.from) + ' → ' + esc(d.to) + ' ' + (d.status === 'In Transit' ? 'on the lorry now' : esc(dayLabel(planDayOf(d)))) + '</span><br>' + legText(d) + '</div>';
+    }).join('') + '</div><label style="margin-bottom:4px">Day</label><div class="chips daypick" id="lgDay">' + days.map(function (x) { return '<span class="chip' + (x === sel ? ' on' : '') + '" role="button" data-pday="' + x + '">' + esc(dayLabel(x)) + '</span>'; }).join('') + '</div>' +
+      '<label>Driver<select id="lgDrv">' + opts(driverChoices(), one ? one.driver : '', 'Choose driver') + '</select></label>' +
+      '<p class="muted" style="font-size:12px;margin:8px 0 0">The driver is told now, and again when the bike reaches the first branch. If the bike comes later than planned, the next leg moves along.</p>' +
+      '<div class="foot"><button class="btn" data-close>Back</button>' + (has.length ? '<button class="btn danger" id="lgOff">Remove plan</button>' : '') + '<button class="btn primary" id="lgGo">Save</button></div>');
+    var day = wireDayPick('lgDay');
+    var send = function (p, done) {
+      closeModal(); call('planLeg', Object.assign({ ids: idsOf(items) }, p)).then(function () { S.dsel = {}; toast(done); afterWrite(); });
+    };
+    $('lgGo').onclick = function () {
+      if (!day() || !$('lgDrv').value) { toast('Choose the day and the driver.', true); return; }
+      send({ day: day(), driver: $('lgDrv').value }, 'Next leg planned for ' + dayLabel(day()));
+    };
+    if ($('lgOff')) $('lgOff').onclick = function () { send({ day: '' }, 'Next leg not planned any more'); };
+  }
+  /** Office, on Pending: bikes on their way to an interchange whose next leg can be planned. */
+  function legBanner() {
+    var l = isMgr() ? S.deliveries.filter(mayLeg) : [], n = l.filter(function (d) { return !legPlan(d); }).length;
+    return l.length ? '<div class="recvbar" data-legs role="button">&#x1F501; ' + (n ? '<b>' + n + ' next leg' + (n > 1 ? 's' : '') + '</b> to plan ahead' : 'Next legs: all planned') + '<span class="go">' + (n ? 'Plan' : 'See') + ' &rsaquo;</span></div>' : '';
+  }
+  function legList() {
+    var l = S.deliveries.filter(mayLeg).sort(function (a, b) { return (legPlan(a) ? 1 : 0) - (legPlan(b) ? 1 : 0) || placeKey(a.to).localeCompare(placeKey(b.to)) || placeKey(a.finalTo).localeCompare(placeKey(b.finalTo)); });
+    openModal('<h3>&#x1F501; Next legs</h3><p class="muted" style="font-size:13px">These bikes go to another branch first. Tick them and choose the day and driver of the second part.</p>' + l.map(function (d) {
+      return '<label class="rrow"><input type="checkbox" class="lgT" value="' + esc(d.id) + '" style="width:auto"> <span><b class="mono">' + esc(d.chassis) + '</b> ' + esc(d.model + ' ' + d.color) + '<br><span class="muted">' + esc(d.from) + ' → ' + esc(d.to) + ' ' +
+        (d.status === 'In Transit' ? 'on the lorry now' : esc(dayLabel(planDayOf(d)))) + '</span><br>' + legText(d) + '</span></label>';
+    }).join('') + '<div class="foot"><button class="btn" data-close>Close</button><button class="btn primary" id="lgPlan">Plan ticked</button></div>');
+    $('lgPlan').onclick = function () {
+      var t = [].slice.call(document.querySelectorAll('.lgT')).filter(function (x) { return x.checked; }).map(function (x) { return byId(x.value); }).filter(Boolean);
+      if (!t.length) { toast('Tick at least one bike.', true); return; }
+      legForm(t);
+    };
+  }
   function tripBikes(list) {
-    var s = list.filter(function (d) { return d.status === 'Scheduled'; }), now = s.filter(function (d) { return !isTomorrow(d); });
+    var s = list.filter(function (d) { return d.status === 'Scheduled' && !d.leg; }), now = s.filter(function (d) { return !isTomorrow(d); });
     if (now.length) return now;
     var next = planDays().filter(function (x) { return x > S.today; })[0];
     return s.filter(function (d) { return lateDay(d) === next; });
   }
   function todayList() {
     var list = S.deliveries.filter(function (d) { return (d.status === 'Scheduled' || d.status === 'In Transit') && !S.queued[d.id]; });
+    list = list.concat(list.map(legRow).filter(Boolean));
     if (isRole('Driver')) list = list.filter(function (d) { return !d.driver || d.driver === S.user.email; });
     return list.sort(function (a, b) { return (Number(a.stop) || 999) - (Number(b.stop) || 999) || placeKey(a.to).localeCompare(placeKey(b.to)); });
   }
   /* Buttons for a Today job, the same in the card and in the details window. */
   function transitActions(d) {
-    var a = '<button class="btn ok small" data-act="deliver" data-id="' + esc(d.id) + '">Deliver with proof</button>' +
+    var a = '<button class="btn ok small" data-act="deliver" data-id="' + esc(d.id) + '">Deliver with proof</button>' + legButton(d) +
       '<button class="btn small" data-act="hold" data-id="' + esc(d.id) + '">' + (d.heldAt ? 'Kept where?' : 'Hold overnight') + '</button>' +
       '<button class="btn small" data-act="noload" data-id="' + esc(d.id) + '">Not loaded</button>';
     if (d.to === 'TBC' && mayChooseDest(d)) a = '<button class="btn small primary" data-act="dest" data-id="' + esc(d.id) + '">Set destination</button>' + a;
@@ -1749,7 +1820,8 @@ window.CK_BUILD = "2026-12-30T14:26:03.239Z";
     return a;
   }
   function schedActions(d) {
-    var a = '<button class="btn small" data-act="deliver" data-id="' + esc(d.id) + '">Deliver with proof</button>';
+    if (d.leg) return byId(d.leg) ? legButton(byId(d.leg)) : '';
+    var a = '<button class="btn small" data-act="deliver" data-id="' + esc(d.id) + '">Deliver with proof</button>' + legButton(d);
     if (d.to === 'TBC' && mayChooseDest(d)) a = '<button class="btn small primary" data-act="dest" data-id="' + esc(d.id) + '">Set destination</button>' + a;
     if (isMgr()) a += '<button class="btn small" data-act="edit" data-id="' + esc(d.id) + '">Edit details</button>' + '<button class="btn small" data-act="driver" data-id="' + esc(d.id) + '">Change driver</button>' +
       '<button class="btn small" data-act="day" data-id="' + esc(d.id) + '">Change day</button>' +
@@ -1782,9 +1854,9 @@ window.CK_BUILD = "2026-12-30T14:26:03.239Z";
     groups.forEach(function (g) {
       var list = by[g], stop = list[0].stop, x = dealerOf(g);
       var nav = kind !== 'done' && x ? navButtons(x).replace('class="navbtns"', 'class="navbtns tight"') : '';
-      var tick = isMgr() && kind !== 'done', allOn = tick && list.every(function (d) { return S.dsel[d.id]; });
+      var tick = isMgr() && kind !== 'done', real = list.filter(function (d) { return !d.leg; }), allOn = tick && real.every(function (d) { return S.dsel[d.id]; });
       h += '<div class="grp tgrp' + (g === 'TBC' ? ' tbc' : '') + '">' +
-        (tick ? '<input type="checkbox" class="dselgrp" data-ids="' + esc(list.map(function (d) { return d.id; }).join(',')) + '"' + (allOn ? ' checked' : '') + ' aria-label="Tick all to ' + esc(g) + '">' : '') +
+        (tick && real.length ? '<input type="checkbox" class="dselgrp" data-ids="' + esc(real.map(function (d) { return d.id; }).join(',')) + '"' + (allOn ? ' checked' : '') + ' aria-label="Tick all to ' + esc(g) + '">' : '') +
         (kind !== 'done' && stop ? '<span class="stopno">' + esc(stop) + '</span>' : '') +
         '<span>' + (g === 'TBC' ? '<b>TBC</b> – needs destination' : 'To <b>' + esc(g) + '</b>' + (x ? ' <span class="dtag">dealer</span>' : '')) + '</span>' +
         '<span class="gcount">' + list.length + '</span></div>' + nav +
@@ -1796,9 +1868,10 @@ window.CK_BUILD = "2026-12-30T14:26:03.239Z";
         var note = kind === 'done' ? (d.deliveredAt || '').slice(11, 16)
           : d.heldAt ? '<span class="tag held">Held ' + (d.heldAt === 'HQ' ? 'HQ' : 'lorry') + '</span>'
           : hot ? '<span class="tag hot">' + (d.urgent ? 'URGENT' : dn < 0 ? 'Late' : 'Today') + '</span>' : esc(d.remark || '');
+        if (d.leg) note = '<span class="tag via">not there yet</span> ' + note;
         if (thenTo(d)) note = '<span class="tag via">&rarr; ' + esc(thenTo(d)) + '</span> ' + note;
         h += '<tr data-trow="' + esc(d.id) + '" class="' + (hot ? 'urg' : '') + (tick && S.dsel[d.id] ? ' picked' : '') + '">' +
-          (tick ? '<td class="ck"><input type="checkbox" class="dsel" data-id="' + esc(d.id) + '"' + (S.dsel[d.id] ? ' checked' : '') + '></td>' : '') +
+          (tick ? '<td class="ck">' + (d.leg ? '' : '<input type="checkbox" class="dsel" data-id="' + esc(d.id) + '"' + (S.dsel[d.id] ? ' checked' : '') + '>') + '</td>' : '') +
           '<td class="mono">' + esc(d.chassis) + '</td><td>' + esc(d.model) + '</td><td>' + esc(d.color) + '</td><td class="from">' + esc(d.from) + '</td>' +
           (showDrv ? '<td>' + esc(shortName(d.driver)) + '</td>' : '') + '<td class="rmk">' + note + '</td></tr>';
       });
@@ -2270,6 +2343,7 @@ window.CK_BUILD = "2026-12-30T14:26:03.239Z";
       if (sched) h += b('mLoad', '&#x1F69A; Loaded', 'On the lorry now: starts the trip');
       if (road) h += b('mUnload', 'Not loaded', 'Take them off the lorry again') + b('mHold', '&#x1F319; Hold overnight', 'Kept at HQ or on the lorry tonight');
       h += b('mDriver', 'Change driver', 'Give them to another driver');
+      if (all(mayLeg)) h += b('mLeg', '&#x1F501; Plan next leg', 'Day and driver after the interchange');
       if (sched) h += b('mDay', '&#x1F4C5; Change day', 'Today or up to 3 working days ahead') + b('mOff', 'Back to Pending', 'Taken off the driver\'s list');
       if (!sched && !road) h += '<p class="muted" style="font-size:12.5px;margin:10px 0 0">Some are on the lorry and some are not. Tick only one kind to see Loaded, Not loaded, Hold overnight, Change day and Back to Pending.</p>';
     } else {
@@ -2296,6 +2370,7 @@ window.CK_BUILD = "2026-12-30T14:26:03.239Z";
     on('mUnload', function () { notLoadedForm(items[0], list); });
     on('mHold', function () { holdForm(list); });
     on('mDriver', function () { driverForm(list); });
+    on('mLeg', function () { legForm(list); });
     on('mDay', function () { changeDayForm(list); });
     on('mOff', function () { sure('Back to Pending', 'They go back to Pending. The driver gets one message.', 'Remove ' + nb, 'unschedule', { ids: idsOf(items) }, nb + ' back to Pending'); });
     on('mUrg', function () {
@@ -2850,7 +2925,7 @@ window.CK_BUILD = "2026-12-30T14:26:03.239Z";
       '<div class="k">Status</div><div><span class="badge ' + esc(d.status) + '">' + esc(d.status) + '</span></div>' +
       '<div class="k">Added</div><div>' + esc(addedText(d)) + ' by ' + esc(addedBy(d)) + '</div>' +
       (d.neededBy || d.urgent ? '<div class="k">Needed by</div><div>' + (d.neededBy ? esc(d.neededBy) + ' ' : '') + needBadges(d) + '</div>' : '') +
-      nextLine(d) +
+      (mayLeg(d) ? '<div class="k">Next leg</div><div>' + legText(d) + '</div>' : '') + nextLine(d) +
       (d.driver ? '<div class="k">Driver</div><div>' + esc(personName(d.driver)) + '</div>' : '') +
       (d.tripStartedAt ? '<div class="k">Trip started</div><div>' + esc(d.tripStartedAt) + '</div>' : '') +
       (d.deliveryDate ? '<div class="k">Delivered</div><div>' + esc(d.deliveredAt || d.deliveryDate) + '</div>' : '') +
@@ -3956,6 +4031,7 @@ window.CK_BUILD = "2026-12-30T14:26:03.239Z";
     if (t.id === 'vehAdd') return vehicleForm(null);
     if (t.closest('[data-week]')) return weekForm();
     if (t.closest('[data-wants]')) return wantList();
+    if (t.closest('[data-legs]')) return legList();
     var an = t.closest('[data-answer]');
     if (an) { var ad = byId(an.getAttribute('data-answer')), aw = ad && (ad.wants || []).filter(function (x) { return x.e === an.getAttribute('data-e'); })[0]; return aw ? wantAnswer(ad, aw) : toast('Already answered.', true); }
     if (t.id === 'holAdd') return holidayForm();
@@ -4013,7 +4089,7 @@ window.CK_BUILD = "2026-12-30T14:26:03.239Z";
     }
     var trow = t.closest('tr[data-trow]');
     if (trow && t.closest('td.ck')) return;
-    if (trow && !t.closest('a')) { var td = byId(trow.getAttribute('data-trow')); if (td) return todayRO() ? viewDelivery(td, todayROActions(td), true) : viewDelivery(td, todayActions(td)); }
+    if (trow && !t.closest('a')) { var tid = trow.getAttribute('data-trow'), td = byId(tid.replace(/^leg:/, '')); if (td && /^leg:/.test(tid)) return viewDelivery(td, legButton(td), true); if (td) return todayRO() ? viewDelivery(td, todayROActions(td), true) : viewDelivery(td, todayActions(td)); }
     var pv = t.closest('[data-pv]'); if (pv) { S.pendingView = pv.getAttribute('data-pv'); store.set('ck_pv', S.pendingView); return renderPending(); }
     var tr = t.closest('tr[data-row]');
     if (tr && !t.closest('td.ck')) { var pd = byId(tr.getAttribute('data-row')); if (pd) return viewDelivery(pd, pendingActions(pd)); }
@@ -4030,6 +4106,7 @@ window.CK_BUILD = "2026-12-30T14:26:03.239Z";
       if (!d) return;
       if (a === 'edit') return deliveryForm(d);
       if (a === 'fix' || a === 'fixh') return fixForm(d);
+      if (a === 'planleg') return legForm([d]);
       if (a === 'want') return wantForm(d);
       if (a === 'wantoff') { act.disabled = true; return call('wantBike', { id: d.id, off: true }).then(function () { closeModal(); toast('Taken back'); afterWrite(); }, function () { act.disabled = false; }); }
       if (a === 'cancel') return cancelForm(d);
@@ -4088,7 +4165,7 @@ window.CK_BUILD = "2026-12-30T14:26:03.239Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '117';
+  var APP_VERSION = '118';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
