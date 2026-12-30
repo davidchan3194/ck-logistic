@@ -402,7 +402,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-30T07:08:54.033Z";
+window.CK_BUILD = "2026-12-30T07:37:46.092Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -1279,6 +1279,7 @@ window.CK_BUILD = "2026-12-30T07:08:54.033Z";
       opts(hubChoices(), thenTo(d) ? d.to : '', 'Direct – no interchange') + '</select></label>' +
       '<div class="row" style="align-items:flex-end"><label>Needed by <span class="muted" style="font-weight:400">(optional)</span><input id="fNeed" type="date" min="' + esc(S.today) + '" value="' + esc(d.neededBy || '') + '"></label>' +
       '<label class="urgbox"><input type="checkbox" id="fUrgent" style="width:auto"' + (d.urgent ? ' checked' : '') + '> Urgent</label></div>' +
+      '<label class="urgbox" style="color:inherit;margin:0"><input type="checkbox" id="fShow" style="width:auto"' + (isDisplay(d) ? ' checked' : '') + '> Display bike <span class="muted" style="font-weight:400">(no hurry, goes when a lorry has space)</span></label>' +
       '<label>Remark <span id="fRemTag" class="muted" style="font-weight:400"></span><textarea id="fRemark" maxlength="500">' + esc(d.remark || '') + '</textarea></label>' +
       (planned ? '<p class="muted" style="font-size:12px">It stays in Today with the same driver.' + (tell ? ' ' + esc(tell) + ' will be told if the bike, From or To changes.' : '') +
         (d.legOf ? ' The trip before this one keeps its old details; correct it in History with Fix details if needed.' : '') + '</p>' : '') +
@@ -1321,6 +1322,12 @@ window.CK_BUILD = "2026-12-30T07:08:54.033Z";
       countCh();
     });
     countCh();
+    // The Display tick and the words in the remark always go together (isDisplay_ on the server reads the remark).
+    $('fShow').onchange = function () {
+      var r = $('fRemark').value.trim();
+      if (this.checked !== isDisplay({ remark: r })) $('fRemark').value = this.checked ? (r ? r.slice(0, 480) + ' | ' : '') + 'Display bike' : noDisplay(r);
+    };
+    $('fRemark').addEventListener('input', function () { $('fShow').checked = isDisplay({ remark: this.value }); });
     // Remark is optional, except it is required when From or To is DEALER.
     var isDealer = function () { return $('fFrom').value === 'DEALER' || $('fTo').value === 'DEALER'; };
     var markRemark = function () {
@@ -1340,7 +1347,7 @@ window.CK_BUILD = "2026-12-30T07:08:54.033Z";
       if (!p.to) { toast('Choose To from the list (a branch, a dealer or TBC).', true); $('fToQ').focus(); return; }
       if (!p.model || !p.color || !p.chassis.trim()) { toast('Fill in model, colour and chassis.', true); return; }
       if (p.from === p.to) { toast('From and To cannot be the same place.', true); return; }
-      if (isDealer() && !p.remark.trim()) { toast('Remark is required for dealer deliveries.', true); $('fRemark').focus(); return; }
+      if (isDealer() && !noDisplay(p.remark)) { toast('Remark is required for dealer deliveries.', true); $('fRemark').focus(); return; }
       var chk = p.chassis.toUpperCase().replace(/\s+/g, '');
       if (!(d.id && chk === origCh) && !idOk(chk, plate)) {
         toast(plate ? 'No. plate must be 2 to 10 letters and numbers, e.g. WXY1234.' : 'Chassis must be exactly 6 letters or numbers (you entered ' + chk.length + '). For a number plate, tap "No. plate".', true);
@@ -3541,9 +3548,10 @@ window.CK_BUILD = "2026-12-30T07:08:54.033Z";
     pend.forEach(function (d) { var a = bikeAreas(d), k = a.join(' + ') || 'No area yet'; (by[k] = by[k] || []).push(d); });
     var names = A.names.concat(Object.keys(by).filter(function (k) { return A.names.indexOf(k) < 0; }).sort());
     h += '<h2 style="margin-top:16px">Waiting in Pending</h2><table class="ptable"><thead><tr><th>Area</th><th class="num">Bikes</th><th class="num">Oldest</th><th>Next lorry</th></tr></thead><tbody>' + names.map(function (k) {
-      var b = by[k] || [], old = b.reduce(function (m, d) { return Math.max(m, daysSince(d.dateAdded) || 0); }, 0), hot = b.filter(function (d) { return d.urgent; }).length, x = k === 'No area yet' ? '' : nextArea(k.split(' + '));
-      return '<tr><td>' + esc(k) + '</td><td class="num"><b>' + b.length + '</b>' + (hot ? ' <span class="late">(' + hot + ' urgent)</span>' : '') + '</td><td class="num">' + (b.length ? old + 'd' : '') + '</td><td class="nowrap">' + (x ? esc(dayLabel(x)) : '<span class="muted">not planned</span>') + '</td></tr>';
+      var b = by[k] || [], real = b.filter(function (d) { return !isDisplay(d); }), show = b.length - real.length, old = real.reduce(function (m, d) { return Math.max(m, daysSince(d.dateAdded) || 0); }, 0), hot = b.filter(function (d) { return d.urgent; }).length, x = k === 'No area yet' ? '' : nextArea(k.split(' + '));
+      return '<tr><td>' + esc(k) + '</td><td class="num"><b>' + b.length + '</b>' + (hot ? ' <span class="late">(' + hot + ' urgent)</span>' : '') + (show ? '<br><span class="muted" style="font-size:12px;font-weight:400">' + show + ' display</span>' : '') + '</td><td class="num">' + (real.length ? old + 'd' : b.length ? '–' : '') + '</td><td class="nowrap">' + (x ? esc(dayLabel(x)) : '<span class="muted">not planned</span>') + '</td></tr>';
     }).join('') + '</tbody></table>';
+    if (pend.some(isDisplay)) h += '<p class="muted" style="font-size:12px;margin:6px 0 0">Oldest does not count display bikes.</p>';
     h += '<button class="btn small" id="wkAreas" style="margin-top:12px">Branches and dealers in each area</button>';
     openModal(h + '<div class="foot"><button class="btn" data-close>Close</button>' + (mayEdit ? '<button class="btn primary" id="wkSave"' + (n ? '' : ' disabled') + '>' + (n ? 'Save ' + n + (n > 1 ? ' changes' : ' change') : 'Save') + '</button>' : '') + '</div>');
     var put = function (k, a) { if (a.join() === (saved[k] || []).join()) delete w.edit[k]; else w.edit[k] = a; };
@@ -3626,6 +3634,12 @@ window.CK_BUILD = "2026-12-30T07:08:54.033Z";
   /** Two shops side by side are one stop ("TPP + MFS"): say which shop each bike is at. */
   function planAt(s, shop) { return s.place.indexOf(' + ') > 0 ? ' at ' + shop : ''; }
   function planBig(b, t) { return b.big ? ' <span style="color:#92400e;font-weight:600">250cc+' + (t.big > 1 ? ' · ' + t.big + ' spaces' : '') + '</span>' : ''; }
+  /** The remark without the display words. Same as noDisplay_ on the server. */
+  function noDisplay(remark) {
+    return String(remark || '').trim().split('|').map(function (x) {
+      return x.replace(/(^|[^a-z])(for\s+)?display(\s+(bikes?|units?))?(?![a-z])/ig, '$1').replace(/\s+/g, ' ').replace(/^[\s,\/-]+|[\s,\/-]+$/g, '');
+    }).filter(Boolean).join(' | ');
+  }
   function planBikeText(b) { return '<b>' + esc(b.chassis) + '</b> ' + esc(b.model + ' ' + b.color) + (b.show ? ' <span class="muted" style="font-size:12px">(display)</span>' : ''); }
   function planShare(t, day) {
     var m = day.split('-'), L = ['*' + m[2] + '/' + m[1] + '/' + m[0] + ' · ' + t.plate + ' · ' + t.driverName + '*'];
@@ -3955,7 +3969,7 @@ window.CK_BUILD = "2026-12-30T07:08:54.033Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '113';
+  var APP_VERSION = '114';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
