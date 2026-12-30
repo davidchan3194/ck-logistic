@@ -62,6 +62,8 @@
   .chip.on { background: var(--ink); color: #fff; border-color: var(--ink); }
   .daypick { overflow: visible; }
   .daypick .chip { flex: 1 1 0; padding: 8px 2px; text-align: center; white-space: nowrap; }
+  .tag.want { background: #ede9fe; color: #5b21b6; }
+  .btn.ansb { flex-direction: column; gap: 2px; margin-top: 8px; white-space: normal; }
   .wrapc { flex-wrap: wrap; overflow: visible; }
   .weeknav { align-items: center; margin: 4px 0 10px; }
   .weeknav .btn { flex: 0 0 44px; font-size: 20px; }
@@ -402,7 +404,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-30T09:05:48.558Z";
+window.CK_BUILD = "2026-12-30T14:06:45.519Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -829,7 +831,7 @@ window.CK_BUILD = "2026-12-30T09:05:48.558Z";
   /* ---------------- Pending ---------------- */
   function renderPending() {
     var list = S.deliveries.filter(function (d) { return d.status === 'Pending'; });
-    if (S.mineOnly) list = list.filter(function (d) { return d.salesman === S.user.email; });
+    if (S.mineOnly) list = list.filter(isMine);
     // Branch Manager: one chip per branch they look after (jobs from or to it)
     var bmChips = '';
     if (isRole('Branch Manager')) {
@@ -867,7 +869,7 @@ window.CK_BUILD = "2026-12-30T09:05:48.558Z";
     h += '</div>';
     if (isMgr()) h += '<div class="row" style="margin:0 0 10px">' + (list.length ? '<button class="btn" id="planBtn">&#x2728; Suggest trips</button>' : '') + '<button class="btn" data-week>&#x1F4C5; Week plan</button></div>';
     h += nextLorries();
-    h += receiveBanner() + arriveBanner() + bmChips;
+    h += wantBanner() + receiveBanner() + arriveBanner() + bmChips;
     if (isRole('Salesman', 'Admin', 'Sub Admin')) h += '<div class="chips"><span class="chip ' + (S.mineOnly ? 'on' : '') + '" id="mineChip">Only mine</span></div>';
     h += '<div class="chips"><span class="chip ' + (S.pendingFilter === 'ALL' ? 'on' : '') + '" data-f="ALL">All (' + list.length + ')</span>' +
       (nDb ? '<span class="chip hot ' + (S.pendingFilter === '_DB' ? 'on' : '') + '" data-f="_DB">&#x26A0; Double? (' + nDb + ')</span>' : '') +
@@ -907,7 +909,7 @@ window.CK_BUILD = "2026-12-30T09:05:48.558Z";
             (isMgr() ? '<td class="ck"><input type="checkbox" class="sel" data-id="' + esc(d.id) + '"' + (S.selected[d.id] ? ' checked' : '') + '></td>' : '') +
             '<td class="nowrap' + (od ? ' late' : '') + '">' + esc(shortDate(d.dateAdded)) + (od && w ? ' <span class="late-dot" title="waiting ' + w + ' days">' + w + 'd</span>' : '') + (d.saving ? ' <span class="saving-dot">saving…</span>' : '') + '</td>' +
             '<td class="nowrap mono">' + esc(d.chassis) + idTag(d) + '</td><td class="nowrap">' + esc(d.model) + '</td><td class="nowrap">' + esc(d.color) + '</td>' +
-            '<td class="from">' + esc(d.from) + '</td><td class="rmk">' + dblTag(d) + (thenTo(d) ? '<span class="tag via">&rarr; ' + esc(thenTo(d)) + '</span> ' : '') + esc(d.remark) + '</td></tr>';
+            '<td class="from">' + esc(d.from) + '</td><td class="rmk">' + dblTag(d) + wantTag(d) + (thenTo(d) ? '<span class="tag via">&rarr; ' + esc(thenTo(d)) + '</span> ' : '') + esc(d.remark) + '</td></tr>';
         });
         h += '</tbody></table></div>';
       });
@@ -1025,6 +1027,99 @@ window.CK_BUILD = "2026-12-30T09:05:48.558Z";
         ' <button class="btn small" data-njob="' + esc(x.id) + '">Open</button></div>';
     }).join('') + (d.dupNote ? '<div>Reason given for this one: ' + esc(d.dupNote) + '</div>' : '') +
       (isMgr() ? '<div class="muted" style="font-size:12px;margin:4px 0">Same bike: cancel the wrong one. Different bikes:</div><button class="btn small" data-act="notdup" data-id="' + esc(d.id) + '">Not a double</button>' : '') + '</div>';
+  }
+  /* ---- One bike, one request (Wants.js): "Request for" and "I need this bike" ---- */
+  function isMine(d) { return [d.salesman, d.addedBy, d.nextFor].indexOf(S.user.email) >= 0; }
+  function staffPeople() { return S.people.filter(function (u) { return u.role === 'Salesman' || u.role === 'Branch Manager'; }); }
+  function isStaffMail(e) { return staffPeople().some(function (u) { return u.email === e; }); }
+  /** The only salesman of a branch; '' when there is none or more than one. */
+  function onlySalesman(to) { var l = S.people.filter(function (u) { return u.role === 'Salesman' && u.branch === to; }); return to && l.length === 1 ? l[0].email : ''; }
+  function forField(id) {
+    return isMgr() ? '<label>Request for <span class="muted" style="font-weight:400">(gets the messages about this bike)</span><select id="' + id + '"></select></label>' : '';
+  }
+  /** sel = chosen now. auto: follows To until the user chooses. Returns a function that gives the choice. */
+  function wireFor(id, toId, sel, auto) {
+    var el = $(id); if (!el) return function () { return undefined; };
+    var own = !auto;
+    var draw = function (v) {
+      var to = $(toId).value, near = function (u) { return String(u.branch || '').toUpperCase().split(/[\s,;\/|+]+/).indexOf(to) >= 0 ? 0 : 1; };
+      el.innerHTML = opts(staffPeople().slice().sort(function (a, b) { return near(a) - near(b) || a.name.localeCompare(b.name); }).map(function (u) {
+        return { value: u.email, label: u.name + (u.branch && u.branch !== u.name ? ' – ' + u.branch : '') };
+      }), v, 'Nobody yet');
+    };
+    draw(sel || (auto ? onlySalesman($(toId).value) : ''));
+    el.onchange = function () { own = true; };
+    $(toId).addEventListener('change', function () { draw(own ? el.value : onlySalesman($(toId).value)); });
+    return function () { return el.value; };
+  }
+  function addedBy(d) { return d.addedBy && d.addedBy !== d.salesman ? personName(d.addedBy) + ', for ' + personName(d.salesman) : personName(d.salesman); }
+  function wantTag(d) { return isOpen(d) && (d.wants || []).length ? '<span class="tag want">' + esc(d.wants.map(function (w) { return w.to; }).join(', ')) + ' wants it</span> ' : ''; }
+  function wanted() { return S.deliveries.filter(function (d) { return isOpen(d) && (d.wants || []).length; }); }
+  function wantBanner() {
+    var n = isMgr() ? wanted().length : 0;
+    return n ? '<div class="recvbar" data-wants role="button">&#x1F64B; <b>' + n + ' bike' + (n > 1 ? 's' : '') + '</b> also wanted by someone<span class="go">Answer &rsaquo;</span></div>' : '';
+  }
+  function bikeLine(d) {
+    return '<b class="mono">' + esc(d.chassis) + '</b> ' + esc(d.model + ' ' + d.color) + '<br><span class="muted">' + esc(d.from) + ' → ' + esc(d.to) + (thenTo(d) ? ' → ' + esc(thenTo(d)) : '') + ' · ' + esc(d.status) +
+      ' · ' + (isStaffMail(d.salesman) ? 'for ' + esc(personName(d.salesman)) : 'for nobody yet') + '</span>';
+  }
+  function wantLine(w) { return '<b>' + esc(personName(w.e)) + '</b> needs it at <b>' + esc(w.to) + '</b> <span class="muted">(' + esc(shortDate(String(w.at).slice(0, 10)) + ' ' + String(w.at).slice(11, 16)) + ')</span>' + (w.note ? '<br>' + esc(w.note) : ''); }
+  function wantBox(d) {
+    if (!isOpen(d) || !(d.wants || []).length) return '';
+    return '<div class="warnbox" style="margin-top:10px">' + d.wants.map(function (w) {
+      var me = w.e === S.user.email;
+      return '<div style="margin:4px 0">&#x1F64B; ' + (me ? 'You asked for this bike at <b>' + esc(w.to) + '</b>. Waiting for the office.' : wantLine(w)) +
+        (me ? ' <button class="btn small" data-act="wantoff" data-id="' + esc(d.id) + '">I don\'t need it any more</button>' : '') +
+        (isMgr() ? ' <button class="btn small primary" data-answer="' + esc(d.id) + '" data-e="' + esc(w.e) + '">Answer</button>' : '') + '</div>';
+    }).join('') + '</div>';
+  }
+  function wantList() {
+    var l = wanted(); if (!l.length) return closeModal();
+    openModal('<h3>&#x1F64B; Also wanted</h3>' + l.map(function (d) {
+      return '<div class="hubbox" style="margin:0 0 10px">' + bikeLine(d) + d.wants.map(function (w) {
+        return '<div style="margin-top:8px">' + wantLine(w) + '<br><button class="btn small primary" style="margin-top:4px" data-answer="' + esc(d.id) + '" data-e="' + esc(w.e) + '">Answer</button></div>';
+      }).join('') + '</div>';
+    }).join('') + '<div class="foot"><button class="btn" data-close>Close</button></div>');
+  }
+  function wantAnswer(d, w) {
+    var fin = d.finalTo || d.to, who = personName(w.e), named = isStaffMail(d.salesman), old = personName(d.salesman);
+    var b = function (how, t, sub) { return '<button class="btn block ansb" data-how="' + how + '"><b>' + t + '</b><span class="muted" style="font-size:12.5px;font-weight:400">' + sub + '</span></button>'; };
+    var h = '<h3>Answer ' + esc(who) + '</h3><p>' + bikeLine(d) + '</p><p>' + wantLine(w) + '</p>';
+    if (w.to === fin) h += b('give', 'Yes, put it under ' + esc(who) + '\'s name', 'Still goes to ' + esc(fin) + '.' + (named ? ' ' + esc(old) + ' is told it is no longer theirs.' : ''));
+    else {
+      if (w.to !== d.from) h += b('change', 'Yes, change destination to ' + esc(w.to), esc(d.from) + ' → ' + esc(w.to) + '. ' + (named ? esc(old) + ' is told it does not go to ' + esc(fin) + ' any more.' : 'It will not go to ' + esc(fin) + '.'));
+      if (!d.finalTo && d.to !== w.to && hubChoices().indexOf(d.to) >= 0) h += b('on', 'Yes, send it on after ' + esc(d.to), esc(d.from) + ' → ' + esc(d.to) + ' → ' + esc(w.to) + '. ' + esc(who) + ' gets it after ' + esc(d.to) + '.');
+    }
+    h += '<label style="margin-top:14px">Or no, because<input id="anWhy" maxlength="200" placeholder="e.g. Already sold at ' + esc(fin) + '"></label><button class="btn danger block ansb" data-how="no">No, it stays as it is</button><div class="foot"><button class="btn" data-close>Decide later</button></div>';
+    openModal(h);
+    [].forEach.call(document.querySelectorAll('.ansb'), function (x) { x.onclick = function () {
+      var how = x.getAttribute('data-how'), why = $('anWhy').value.trim();
+      if (how === 'no' && !why) { toast('Type the reason first.', true); $('anWhy').focus(); return; }
+      var all = [].slice.call(document.querySelectorAll('.ansb')); all.forEach(function (y) { y.disabled = true; });
+      call('answerWant', { id: d.id, email: w.e, how: how, reason: why }).then(function () { closeModal(); toast(who + ' is told'); afterWrite(); }, function () { all.forEach(function (y) { y.disabled = false; }); });
+    }; });
+  }
+  function mayWant(d) { return isRole('Salesman', 'Branch Manager') && isOpen(d) && !d.saving && d.salesman !== S.user.email && !(d.wants || []).some(function (w) { return w.e === S.user.email; }); }
+  /** Salesman / Branch Manager: the bike is already in the list. */
+  function wantForm(d, to) {
+    var fin = d.finalTo || d.to, m = myBranches(), all = isRole('Salesman') && S.user.branch === 'All', list = hubChoices().filter(function (b) { return b !== d.from; });
+    [fin, to].forEach(function (x) { if (x && x !== 'TBC' && x !== d.from && list.indexOf(x) < 0) list.push(x); });
+    if (!to || list.indexOf(to) < 0) to = m.indexOf(fin) >= 0 ? fin : m.length === 1 && list.indexOf(m[0]) >= 0 ? m[0] : '';
+    openModal('<h3>I need this bike</h3><p>' + bikeLine(d) + '</p><label>I need it at<select id="wTo">' + opts(list, to, 'Choose') + '</select></label><p id="wMsg" style="font-size:13.5px"></p>' +
+      '<label id="wNoteL">Message to the office <span class="muted" style="font-weight:400">(optional)</span><input id="wNote" maxlength="200" placeholder="e.g. Customer collecting Saturday"></label>' +
+      '<div class="foot"><button class="btn" data-close>Back</button><button class="btn primary" id="wGo">Ask</button></div>');
+    var draw = function () {
+      var v = $('wTo').value, mine = v === fin && !isStaffMail(d.salesman) && (all || m.indexOf(v) >= 0);
+      $('wMsg').textContent = !v ? '' : mine ? 'It is already going there and is for nobody yet. It goes under your name and you are told when it arrives.' : 'The office is asked and decides. Nothing moves until they answer, and you are told.';
+      $('wNoteL').classList.toggle('hidden', !v || mine); $('wGo').textContent = mine ? 'Put it under my name' : 'Ask the office'; $('wGo').disabled = !v;
+    };
+    $('wTo').onchange = draw; draw();
+    $('wGo').onclick = function () {
+      $('wGo').disabled = true;
+      call('wantBike', { id: d.id, to: $('wTo').value, note: $('wNote').value.trim() }).then(function (r) {
+        closeModal(); toast(r.yours ? 'It is under your name now' : 'The office is asked'); afterWrite();
+      }, function () { if ($('wGo')) $('wGo').disabled = false; });
+    };
   }
   function chKey(v) { return String(v || '').replace(/^'/, '').toUpperCase().replace(/\s+/g, '').replace(/^0+/, ''); }
   /** Overdue = open and waiting "Overdue days" or more (Settings tab, default 3), or past the needed-by date. */
@@ -1277,6 +1372,7 @@ window.CK_BUILD = "2026-12-30T09:05:48.558Z";
       placeField('fTo', 'To (final destination)', thenTo(d) || d.to || '', 'to') +
       '<label>Via interchange <span class="muted" style="font-weight:400">(optional – bike stops at this branch first)</span><select id="fVia">' +
       opts(hubChoices(), thenTo(d) ? d.to : '', 'Direct – no interchange') + '</select></label>' +
+      forField('fFor') +
       '<div class="row" style="align-items:flex-end"><label>Needed by <span class="muted" style="font-weight:400">(optional)</span><input id="fNeed" type="date" min="' + esc(S.today) + '" value="' + esc(d.neededBy || '') + '"></label>' +
       '<label class="urgbox"><input type="checkbox" id="fUrgent" style="width:auto"' + (d.urgent ? ' checked' : '') + '> Urgent</label></div>' +
       '<label class="urgbox" style="color:inherit;margin:0"><input type="checkbox" id="fShow" style="width:auto"' + (isDisplay(d) ? ' checked' : '') + '> Display bike <span class="muted" style="font-weight:400">(no hurry, goes when a lorry has space)</span></label>' +
@@ -1300,6 +1396,7 @@ window.CK_BUILD = "2026-12-30T09:05:48.558Z";
     };
     wirePlace('fFrom', 'from', function () { return $('fTo').value; });
     wirePlace('fTo', 'to', function () { return $('fFrom').value; });
+    var for0 = d.forWho !== undefined ? d.forWho : d.id && isStaffMail(d.salesman) ? d.salesman : '', forWho = wireFor('fFor', 'fTo', for0, !d.id && d.forWho === undefined);
     // Chassis must be exactly 6 letters/numbers. An old record keeps its chassis as it is if not changed.
     var origCh = String(d.chassis || '').toUpperCase().replace(/\s+/g, '');
     var plate = !!d.plate;
@@ -1341,6 +1438,7 @@ window.CK_BUILD = "2026-12-30T09:05:48.558Z";
       var p = { id: d.id, model: $('fModel').value.trim().toUpperCase(), color: $('fColor').value.trim().toUpperCase(), chassis: $('fChassis').value,
                 from: $('fFrom').value, to: $('fTo').value, remark: $('fRemark').value,
                 neededBy: $('fNeed').value || '', urgent: $('fUrgent').checked, via: $('fVia').value || '', idType: plate ? 'Plate' : 'Chassis' };
+      if (isMgr() && (!d.id || forWho() !== for0 || d.forWho !== undefined)) p.forWho = forWho();   // Edit: only when it was changed
       if (p.via && (p.via === p.from || p.via === p.to)) { toast('The interchange must be different from From and To.', true); return; }
       if (p.neededBy && p.neededBy < S.today && p.neededBy !== (d.neededBy || '')) { toast('Needed-by date cannot be in the past.', true); return; }
       if (!p.from) { toast('Choose From from the list (a branch or a dealer).', true); $('fFromQ').focus(); return; }
@@ -1357,6 +1455,16 @@ window.CK_BUILD = "2026-12-30T09:05:48.558Z";
       var ch = p.chassis.toUpperCase().replace(/\s+/g, ''), key = chKey(ch);
       // Same number AND same model = the same bike: refused. Same number, different model: may be a different bike, so only warned below.
       var dup = S.deliveries.filter(function (x) { return x.id !== d.id && chKey(x.chassis) === key && isOpen(x) && (!x.model || x.model === p.model); })[0];
+      // For a salesman: the bike is already in the list, so they can ask for that one.
+      var have = function (x) {
+        warned = 'near';
+        $('fWarn').innerHTML = '&#x26A0; <b>This bike is already requested</b><br>' + bikeLine(x) + '<br>' + (x.salesman === S.user.email ? '<span class="muted">It is already under your name.</span>'
+          : (x.wants || []).some(function (w) { return w.e === S.user.email; }) ? '<span class="muted">You already asked for it. The office will answer.</span>'
+          : '<button class="btn small primary" id="fWant" style="margin:6px 0">I need this bike</button>') + (x.model === p.model ? '' : '<br><span class="muted">If it really is another bike, ask an admin to add it.</span>');
+        $('fWarn').classList.remove('hidden'); $('fSave').textContent = 'Save'; $('fWarn').scrollIntoView({ block: 'nearest' });
+        if ($('fWant')) $('fWant').onclick = function () { wantForm(x, p.to); };
+      };
+      if (dup && !isMgr()) return have(dup);
       if (dup) { toast('Chassis ' + ch + ' (' + dup.model + ') already has an open delivery (' + dup.from + ' to ' + dup.to + ', ' + dup.status + ').', true); return; }
       // Possible double: same bike delivered there recently, or an open job that looks the same (chassis typo?). Ask once.
       var finalTo = p.via ? p.to : p.to;
@@ -1364,11 +1472,7 @@ window.CK_BUILD = "2026-12-30T09:05:48.558Z";
       // The model typed a little differently (Y15 / Y15ZR) is still the same bike: only an admin may save it.
       var near = !isMgr() && numChanged && S.deliveries.filter(function (x) { return x.id !== d.id && chKey(x.chassis) === key && isOpen(x) && sameModel(x.model, p.model); })[0];
       if (near) {
-        warned = 'near';
-        $('fWarn').innerHTML = '&#x26A0; <b>This bike is already requested</b><br>' + esc(near.chassis) + ' <b>' + esc(near.model + ' ' + near.color) + '</b> ' + esc(near.from) + ' → ' + esc(near.finalTo || near.to) +
-          ' (' + esc(near.status) + '), by ' + esc(personName(near.salesman)) + '.<br><span class="muted">If From or To is wrong, ask an admin to change that request. If it really is another bike, ask an admin to add it.</span>';
-        $('fWarn').classList.remove('hidden'); $('fSave').textContent = 'Save'; $('fWarn').scrollIntoView({ block: 'nearest' });
-        return;
+        return have(near);
       }
       var warns = [], needWhy = false;
       S.deliveries.forEach(function (x) {
@@ -1402,7 +1506,7 @@ window.CK_BUILD = "2026-12-30T09:05:48.558Z";
     var isNew = !d.id, old = null, tmp;
     if (isNew) {
       tmp = { id: 'tmp' + Date.now(), dateAdded: S.today, model: p.model, color: p.color, chassis: ch, from: p.from, to: p.to,
-        salesman: S.user.email, driver: '', status: 'Pending', today: false, deliveryDate: '', remark: p.remark, neededBy: p.neededBy, urgent: p.urgent,
+        salesman: p.forWho || S.user.email, addedBy: p.forWho ? S.user.email : '', driver: '', status: 'Pending', today: false, deliveryDate: '', remark: p.remark, neededBy: p.neededBy, urgent: p.urgent,
         hasPhoto: false, hasSig: false, location: '', stop: '', tripStartedAt: '', deliveredAt: '', cancelReason: '', saving: true, plate: p.idType === 'Plate',
         finalTo: p.via ? p.to : '' };
       if (p.via) tmp.to = p.via;
@@ -1410,6 +1514,7 @@ window.CK_BUILD = "2026-12-30T09:05:48.558Z";
     } else {
       old = JSON.parse(JSON.stringify(d));
       ['model', 'color', 'from', 'to', 'remark', 'neededBy', 'urgent'].forEach(function (k) { d[k] = p[k]; }); d.plate = p.idType === 'Plate';
+      if (p.forWho !== undefined && p.forWho !== (isStaffMail(d.salesman) ? d.salesman : '')) { d.addedBy = p.forWho ? d.addedBy || d.salesman : ''; d.salesman = p.forWho || S.user.email; }
       d.finalTo = p.via ? p.to : ''; if (p.via) d.to = p.via;
       d.chassis = ch; d.saving = true;
     }
@@ -1580,8 +1685,6 @@ window.CK_BUILD = "2026-12-30T09:05:48.558Z";
     return out;
   }
   function defaultDay() { return planDayOf({ scheduledAt: S.today + ' ' + new Date(Date.now() + 288e5).toISOString().slice(11, 16) }); }
-  /** "Today 29/12", "Wed 30/12" */
-  function dayLabel(x) { return (x === S.today ? 'Today' : ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(x + 'T00:00:00Z').getUTCDay()]) + ' ' + shortDate(x); }
   function dayPick(id, sel) {
     return '<div class="chips daypick" id="' + id + '">' + planDays().map(function (x) { return '<span class="chip' + (x === sel ? ' on' : '') + '" role="button" data-pday="' + x + '">' + esc(dayLabel(x)) + '</span>'; }).join('') + '</div>';
   }
@@ -2418,13 +2521,14 @@ window.CK_BUILD = "2026-12-30T09:05:48.558Z";
       (bikes.some(function (b) { return b.modelGuess || b.colorGuess || !b.model || !b.color; }) ? '<p class="scnote">Yellow boxes: the app is not sure, or could not read it. Check or fill these in.</p>' : '') +
       placeField('scFrom', 'From (supplier)', r.supplier || '', 'from') +
       (r.suppliers && r.suppliers.length > 1 ? '<p class="muted" style="font-size:12px;margin:2px 0 0">Could be: ' + esc(r.suppliers.join(', ')) + '</p>' : '') +
-      placeField('scTo', 'To', 'HQ', 'to') +
+      placeField('scTo', 'To', 'HQ', 'to') + forField('scFor') +
       '<label>Remark (saved on every bike)<input id="scRem" maxlength="200" value="' + esc(r.doNo ? 'DO ' + r.doNo : '') + '"></label>' +
       '<div class="scanwrap"><table class="ptable scan"><thead><tr><th></th><th>Chassis</th><th>Model</th><th>Colour</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
       (bikes.filter(function (b) { return !b.model; }).length > 1 ? '<button class="btn small" id="scFill" style="margin-top:8px">Fill empty models</button>' : '') +
       '<div class="foot"><button class="btn" data-close>Back</button><button class="btn primary" id="scGo">Add to Pending</button></div>');
     wirePlace('scFrom', 'from', function () { return $('scTo').value; });
     wirePlace('scTo', 'to', function () { return $('scFrom').value; });
+    var scFor = wireFor('scFor', 'scTo', '', true);
     var q = function (cls, i) { return document.querySelector('.' + cls + '[data-i="' + i + '"]'); };
     // Only empty model boxes, from the nearest filled one above (or the first one below). They stay yellow, to be checked.
     if ($('scFill')) $('scFill').onclick = function () {
@@ -2453,7 +2557,7 @@ window.CK_BUILD = "2026-12-30T09:05:48.558Z";
       });
       if (bad) { toast('Fill in the red boxes: chassis is 6 letters or numbers; model and colour are needed.', true); return; }
       if (!items.length) { toast('Tick at least one bike.', true); return; }
-      call('addDeliveries', { items: items }).then(function (res) {
+      call('addDeliveries', { items: items, forWho: scFor() }).then(function (res) {
         addedReport(res);
       });
     };
@@ -2504,7 +2608,7 @@ window.CK_BUILD = "2026-12-30T09:05:48.558Z";
     var got = rows.filter(function (r) { return r.plate; }).length;
     openModal('<h3>' + got + (got === 1 ? ' bike' : ' bikes') + ' found in ' + photos.length + (photos.length > 1 ? ' photos' : ' photo') + '</h3>' +
       '<p class="muted" style="font-size:13px">Check <b>every</b> number against its photo; tap a photo to see it bigger. Yellow = not sure, or empty. Untick any bike you do not want.</p>' +
-      placeField('mpFrom', 'From', home, 'from') + placeField('mpTo', 'To', '', 'to') +
+      placeField('mpFrom', 'From', home, 'from') + placeField('mpTo', 'To', '', 'to') + forField('mpFor') +
       '<label>Remark (saved on every bike)<input id="mpRem" maxlength="200"></label>' +
       (rows.length > 1 ? '<button class="btn small" id="mpSame" style="margin-top:10px">Same for all: fill empty model and colour</button>' : '') +
       '<div class="mplist">' + rows.map(function (r, i) {
@@ -2522,6 +2626,7 @@ window.CK_BUILD = "2026-12-30T09:05:48.558Z";
       '<div class="foot"><button class="btn" data-close>Back</button><button class="btn primary" id="mpGo">Add to Pending</button></div>');
     wirePlace('mpFrom', 'from', function () { return $('mpTo').value; });
     wirePlace('mpTo', 'to', function () { return $('mpFrom').value; });
+    var mpFor = wireFor('mpFor', 'mpTo', '', true);
     var els = [].slice.call(document.querySelectorAll('#modalBody .mprow')), q = function (i, c) { return els[i].querySelector('.' + c); };
     var val = function (i, c) { var v = q(i, c).value.trim().toUpperCase(); return c === 'mpPl' ? v.replace(/\s+/g, '') : v; };
     var isPl = function (i) { return q(i, 'mpKd').value === '1'; };
@@ -2590,7 +2695,7 @@ window.CK_BUILD = "2026-12-30T09:05:48.558Z";
       });
       if (bad) { toast('Fill in the red boxes: plate (e.g. WXY1234) or chassis (6 letters or numbers), model and colour.', true); bad.scrollIntoView({ block: 'center' }); return; }
       if (twice) { toast(twice + ' is in the list twice. Untick one.', true); return; }
-      call('addDeliveries', { items: items, photos: true }).then(addedReport, function () { /* the list stays open to try again */ });
+      call('addDeliveries', { items: items, photos: true, forWho: mpFor() }).then(addedReport, function () { /* the list stays open to try again */ });
     };
   }
   function resizeImage(file, max, q) { return photoCanvas(file, max).then(function (c) { return c.toDataURL('image/jpeg', q); }); }
@@ -2736,7 +2841,7 @@ window.CK_BUILD = "2026-12-30T09:05:48.558Z";
       '<div class="k">Route</div><div>' + esc(d.from) + ' → ' + esc(d.to) + (thenTo(d) ? ' <span class="badge via">then → ' + esc(thenTo(d)) + '</span>' : '') +
         (d.legOf ? '<div class="muted" style="font-size:12px">Next leg of an interchange trip</div>' : '') + '</div>' +
       '<div class="k">Status</div><div><span class="badge ' + esc(d.status) + '">' + esc(d.status) + '</span></div>' +
-      '<div class="k">Added</div><div>' + esc(addedText(d)) + ' by ' + esc(personName(d.salesman)) + '</div>' +
+      '<div class="k">Added</div><div>' + esc(addedText(d)) + ' by ' + esc(addedBy(d)) + '</div>' +
       (d.neededBy || d.urgent ? '<div class="k">Needed by</div><div>' + (d.neededBy ? esc(d.neededBy) + ' ' : '') + needBadges(d) + '</div>' : '') +
       nextLine(d) +
       (d.driver ? '<div class="k">Driver</div><div>' + esc(personName(d.driver)) + '</div>' : '') +
@@ -2746,12 +2851,13 @@ window.CK_BUILD = "2026-12-30T09:05:48.558Z";
       (d.remark ? '<div class="k">Remark</div><div>' + esc(d.remark) + '</div>' : '') +
       (d.cancelReason ? '<div class="k">Cancel reason</div><div>' + esc(d.cancelReason) + '</div>' : '') +
       receivedLine(d) + systemLine(d) +
-      '</div>' + problemBoxes(d) + doubleBox(d) +
+      '</div>' + problemBoxes(d) + doubleBox(d) + wantBox(d) +
       (d.status !== 'Delivered' && d.status !== 'Cancelled' ? dealerLine(d.from, 'Collect at') + dealerLine(d.to, 'Deliver to') : '') +
       (d.hasPhoto ? '<img id="vPhoto" class="proof" alt="Proof photo">' : '') +
       (d.hasSig ? '<img id="vSig" class="proof" alt="Signature">' : '') +
       (!d.hasPhoto && !d.hasSig && d.status === 'Delivered' ? '<p class="muted">No proof saved for this delivery.</p>' : '') +
       '<div class="foot wrapf"><button class="btn" data-close>Close</button>' + waButton(jobText(d)) + (extra || '') +
+      (mayWant(d) ? '<button class="btn primary" data-act="want" data-id="' + esc(d.id) + '">I need this bike</button>' : '') +
       (!viewOnly && mayBranchDeliver(d) && !/data-act="deliver"/.test(extra || '') ? '<button class="btn ok" data-act="deliver" data-id="' + esc(d.id) + '">Mark delivered</button>' : '') +
       (mayReport(d) ? '<button class="btn" data-act="report" data-id="' + esc(d.id) + '">&#x26A0; Report problem</button>' : '') +
       (awaitingReceipt(d) && mayReceive(d) ? '<button class="btn primary" data-act="recv" data-id="' + esc(d.id) + '">Confirm received</button>' : '') +
@@ -2938,6 +3044,7 @@ window.CK_BUILD = "2026-12-30T09:05:48.558Z";
     if (histLocal()) searchHistory(); else H.timer = setTimeout(function () { if ($('hQ')) searchHistory(); }, 700);
   });
   var WDAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  /** "Today 29/12", "Yesterday 28/12", "Wed 30/12" */
   function dayLabel(iso) {
     var t = Date.parse(iso + 'T00:00:00Z'); if (isNaN(t)) return esc(iso);
     return (iso === S.today ? 'Today' : iso === shiftDate(S.today, -1) ? 'Yesterday' : WDAY[new Date(t).getUTCDay()]) + ' ' + shortDate(iso);
@@ -3841,6 +3948,9 @@ window.CK_BUILD = "2026-12-30T09:05:48.558Z";
     if (t.id === 'expBtn' || t.id === 'expBtn2') return expenseForm();
     if (t.id === 'vehAdd') return vehicleForm(null);
     if (t.closest('[data-week]')) return weekForm();
+    if (t.closest('[data-wants]')) return wantList();
+    var an = t.closest('[data-answer]');
+    if (an) { var ad = byId(an.getAttribute('data-answer')), aw = ad && (ad.wants || []).filter(function (x) { return x.e === an.getAttribute('data-e'); })[0]; return aw ? wantAnswer(ad, aw) : toast('Already answered.', true); }
     if (t.id === 'holAdd') return holidayForm();
     if (t.hasAttribute('data-holdel')) { t.disabled = true; return call('removeHoliday', { date: t.getAttribute('data-holdel') }).then(function () { toast('Holiday removed'); afterWrite(); }, function () { t.disabled = false; }); }
     if (t.id === 'sumBtn') return call('sendSummary', {}).then(function (r) { toast('Sent to ' + r.to.join(', ')); });
@@ -3913,6 +4023,8 @@ window.CK_BUILD = "2026-12-30T09:05:48.558Z";
       if (!d) return;
       if (a === 'edit') return deliveryForm(d);
       if (a === 'fix' || a === 'fixh') return fixForm(d);
+      if (a === 'want') return wantForm(d);
+      if (a === 'wantoff') { act.disabled = true; return call('wantBike', { id: d.id, off: true }).then(function () { closeModal(); toast('Taken back'); afterWrite(); }, function () { act.disabled = false; }); }
       if (a === 'cancel') return cancelForm(d);
       if (a === 'deliver') return deliverForm(d);
       if (a === 'hold') return holdForm([d]);
@@ -3955,7 +4067,7 @@ window.CK_BUILD = "2026-12-30T09:05:48.558Z";
     if (e.target.classList && e.target.classList.contains('selgrp')) {
       var to = e.target.getAttribute('data-to'), on = e.target.checked;
       S.deliveries.forEach(function (d) {
-        if (d.status === 'Pending' && d.to === to && (!S.mineOnly || d.salesman === S.user.email)) { if (on) S.selected[d.id] = 1; else delete S.selected[d.id]; }
+        if (d.status === 'Pending' && d.to === to && (!S.mineOnly || isMine(d))) { if (on) S.selected[d.id] = 1; else delete S.selected[d.id]; }
       });
       renderPending();
     }
@@ -3969,7 +4081,7 @@ window.CK_BUILD = "2026-12-30T09:05:48.558Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '115';
+  var APP_VERSION = '116';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
