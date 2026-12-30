@@ -71,6 +71,7 @@
   .weeknav b span { display: block; font-size: 12px; font-weight: 400; }
   .weekt { width: 100%; border-collapse: collapse; table-layout: fixed; }
   .weekt th { font-size: 12.5px; padding: 4px; }
+  .weekt thead th span { display: block; font-size: 14px; }
   .weekt tbody th { text-align: left; }
   .weekt th:first-child { width: 58px; }
   .weekt tbody th span { display: block; font-weight: 400; color: var(--muted); }
@@ -410,7 +411,7 @@
   <div id="busy" class="busy hidden"><div class="spinner"></div></div>
 
   <script>
-window.CK_BUILD = "2026-12-30T16:15:11.843Z";
+window.CK_BUILD = "2026-12-30T16:29:14.288Z";
 (function () {
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbzWN-KWDwiWC3qSHYgQTBIrffnd6YGiKpRmvTWtYvUFORliYQdJsE7vFQzSHT3CugFbug/exec";
   var LOCAL = { ownerStatus: { ok: true, data: { isOwner: false } } };
@@ -3729,11 +3730,20 @@ window.CK_BUILD = "2026-12-30T16:15:11.843Z";
     var A = areaInfo(); return bikePlaces(d).map(function (x) { return A.of[x]; }).filter(function (x, i, all) { return all.indexOf(x) === i; });
   }
   /** The next planned day on which one lorry goes to all these places. */
-  function nextDayFor(places) {
+  function weekFor(places) {
     var A = areaInfo(), from = defaultDay();
-    return !places.length ? '' : ((S.lists && S.lists.week) || []).filter(function (w) {
+    return !places.length ? [] : ((S.lists && S.lists.week) || []).filter(function (w) {
       return w.date >= from && !isOffDay(w.date) && places.every(function (p) { return w.areas.indexOf(A.of[p]) >= 0 && (w.skip || []).indexOf(p) < 0; });
-    }).map(function (w) { return w.date; }).sort()[0] || '';
+    });
+  }
+  function nextDayFor(places) { return weekFor(places).map(function (w) { return w.date; }).sort()[0] || ''; }
+  /** The usual driver of a lorry (More, Vehicles). */
+  function lorryDriver(plate) { var v = ((S.lists && S.lists.vehicles) || []).filter(function (x) { return x.plate === plate; })[0]; return v && v.driver ? shortName(v.driver) : ''; }
+  /** "Fri 02/01 (Ijam)" */
+  function nextText(places) {
+    var x = nextDayFor(places); if (!x) return '';
+    var who = weekFor(places).filter(function (w) { return w.date === x; }).map(function (w) { return lorryDriver(w.plate); }).filter(function (n, i, a) { return n && a.indexOf(n) === i; });
+    return esc(dayLabel(x)) + (who.length ? ' (' + esc(who.join(', ')) + ')' : '');
   }
   /** The next planned day on which one lorry covers all these areas, '' when there is none. From 4pm today no longer counts. */
   function nextArea(areas) {
@@ -3745,12 +3755,12 @@ window.CK_BUILD = "2026-12-30T16:15:11.843Z";
   }
   /** Salesman and Branch Manager, on Pending: when a lorry is planned for their branches. */
   function nextLorries() {
-    var L = myBranches().map(function (b) { var x = areaInfo().of[b] ? nextDayFor([b]) : ''; return x ? '<b>' + esc(b) + '</b> ' + esc(dayLabel(x)) : ''; }).filter(Boolean);
+    var L = myBranches().map(function (b) { var x = areaInfo().of[b] ? nextText([b]) : ''; return x ? '<b>' + esc(b) + '</b> ' + x : ''; }).filter(Boolean);
     return L.length ? '<div class="hubbox" role="button" data-week style="cursor:pointer;margin:0 0 10px;font-size:13.5px">&#x1F69A; Next lorry planned: ' + L.join(' · ') + '</div>' : '';
   }
   function nextLine(d) {
-    var a = d.status === 'Pending' ? bikeAreas(d) : [], x = a.length ? nextDayFor(bikePlaces(d)) : '';
-    return x ? '<div class="k">Next lorry</div><div>' + esc(dayLabel(x)) + ' <span class="muted" style="font-size:12px">(' + esc(a.join(' + ')) + ', may change)</span></div>' : '';
+    var a = d.status === 'Pending' ? bikeAreas(d) : [], x = a.length ? nextText(bikePlaces(d)) : '';
+    return x ? '<div class="k">Next lorry</div><div>' + x + ' <span class="muted" style="font-size:12px">' + esc(a.join(' + ')) + ', may change</span></div>' : '';
   }
   /** Monday of the week of a date. */
   function mondayOf(iso) { return shiftDate(iso, -((new Date(iso + 'T00:00:00Z').getUTCDay() + 6) % 7)); }
@@ -3765,7 +3775,7 @@ window.CK_BUILD = "2026-12-30T16:15:11.843Z";
       '<span class="muted">' + (w.mon === this0 ? 'This week' : w.mon === shiftDate(this0, 7) ? 'Next week' : w.mon < this0 ? 'Last week' : '') + '</span></b><button class="btn small" id="wkNext" aria-label="Week after"' + (w.mon >= shiftDate(this0, 21) ? ' disabled' : '') + '>&rsaquo;</button></div>';
     if (!vs.length) h += '<p class="muted">No lorries in the list yet.</p>';
     else {
-      h += '<table class="weekt"><thead><tr><th></th>' + vs.map(function (v) { return '<th>' + esc(v.plate) + '</th>'; }).join('') + '</tr></thead><tbody>';
+      h += '<table class="weekt"><thead><tr><th></th>' + vs.map(function (v) { var n = lorryDriver(v.plate); return '<th>' + esc(v.plate) + (n ? '<span>' + esc(n) + '</span>' : '') + '</th>'; }).join('') + '</tr></thead><tbody>';
       days.forEach(function (x) {
         var old = x < S.today, off = hol[x];
         h += '<tr class="' + (old ? 'old' : x === S.today ? 'now' : '') + '"><th>' + esc(['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(x + 'T00:00:00Z').getUTCDay()]) + '<span>' + esc(shortDate(x)) + '</span></th>';
@@ -4239,7 +4249,7 @@ window.CK_BUILD = "2026-12-30T16:15:11.843Z";
    * Phones keep the app open in memory, so reopening it often runs the old copy without reloading.
    * The fast page (launcher) checks for a newer copy whenever it is opened or brought back to the screen,
    * and reloads itself if there is one. Data is refreshed quietly when the app comes back after a minute away. */
-  var APP_VERSION = '121';
+  var APP_VERSION = '122';
   var FAST_LINK = 'https://davidchan3194.github.io/ck-logistic/';
   var lastUpdateCheck = 0;
   function checkForUpdate() {
